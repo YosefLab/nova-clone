@@ -31,14 +31,14 @@ DEFAULTS = {
     "seq_error_sub_rate": 0.0001,
     "missing_data_rate": 0.05,
     "multiplet_rate": 0.05,
-    "homoplasy_sigma": 0.0,
+    "homoplasy_sigma": 0.5,
 }
 RANGES = {
     "size_of_barcodes": [4, 8, 10, 12, 14],
-    "missing_data_rate": [0.01, 0.05, 0.1, 0.2, 0.3],
+    "missing_data_rate": [0.05, 0.1, 0.2, 0.3, 0.5],
     "multiplet_rate": [0.01, 0.05, 0.1, 0.2, 0.4],
     "seq_error_sub_rate": [0.0001, 0.001, 0.01, 0.05],
-    "homoplasy_sigma": [0, 0.3, 0.6, 1, 1.5],
+    "homoplasy_sigma": [0, 0.5, 0.7, 1, 1.5],
 }
 KNOB_LABELS = {
     "size_of_barcodes": "intBC length (nt)",

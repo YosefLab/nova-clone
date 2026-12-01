@@ -2,19 +2,28 @@ import pandas as pd
 import numpy as np
 from sklearn.metrics import pairwise_distances
 from scipy.cluster.hierarchy import linkage, fcluster, dendrogram
+from scipy.spatial.distance import squareform
 from collections import defaultdict, Counter
 import matplotlib.pyplot as plt
 
 def clone_calling_jaccard_hierarchical_by_intBC(
-        input_df: pd.DataFrame, 
-        umi_threshold: int = 10, 
+        input_df: pd.DataFrame,
+        umi_threshold: int = 10,
         min_ibtbc_per_clone: int = 2,
         ratio_dendrogram: float = 0.9,
         min_cells_per_clone: int = 10,
         method_linkage: str = 'complete',
-        min_cells_with_intBC: int = 10
+        min_cells_with_intBC: int = 10,
+        linkage_on_distances: bool = False,
+        plot: bool = False,
     ) -> dict:
-    
+    """
+    linkage_on_distances: False = cluster the rows of the intBC x intBC Jaccard distance matrix as feature vectors
+        (Euclidean distance between distance profiles, the original behavior); True = hierarchical clustering
+        directly on the Jaccard distances.
+    plot: draw the dendrogram (off by default: slow, and it was counted in the method's run time).
+    """
+
     # Pre-filtering:
     # Filter out cells with low UMI counts
     df_filtered = input_df[input_df['UMI_count'] >= umi_threshold].copy()
@@ -27,19 +36,23 @@ def clone_calling_jaccard_hierarchical_by_intBC(
     intBC_cell_matrix = pd.crosstab(df_filtered['intBC'], df_filtered['cellBC'])
 
     # Compute Jaccard distance between intBCs
-    distance_matrix = pairwise_distances(intBC_cell_matrix.to_numpy(), metric='jaccard')
+    distance_matrix = pairwise_distances(intBC_cell_matrix.to_numpy() > 0, metric='jaccard')
 
     # Hierarchical clustering
-    Z = linkage(distance_matrix, method=method_linkage)
-    plt.figure(figsize=(10, 7))
-    dendrogram(Z, color_threshold=np.max(Z[:, 2])*ratio_dendrogram)
-    plt.show()
+    if linkage_on_distances:
+        Z = linkage(squareform(distance_matrix, checks=False), method=method_linkage)
+    else:
+        Z = linkage(distance_matrix, method=method_linkage)
+    if plot:
+        plt.figure(figsize=(10, 7))
+        dendrogram(Z, color_threshold=np.max(Z[:, 2])*ratio_dendrogram)
+        plt.show()
 
     # Cut the tree to form clusters
     clone_labels = fcluster(Z, t=np.max(Z[:, 2])*ratio_dendrogram, criterion='distance')
     counts = Counter(clone_labels)
     clone_labels = np.array([
-        cl if counts[cl] > min_ibtbc_per_clone else None  # filter clones with too few intBCs
+        cl if counts[cl] >= min_ibtbc_per_clone else None  # filter clones with too few intBCs (same as NovaClone min coreset size)
         for cl in clone_labels
     ])
 
@@ -55,9 +68,11 @@ def clone_calling_jaccard_hierarchical_by_intBC(
         clone_to_intBCs[clone].add(intbc)
 
     # For each cell, assign to the clone with most overlapping intBCs
+    # (intBCs per cell computed once with groupby; same result as filtering the table per cell, much faster)
+    cell_to_intBCs = df_filtered.groupby('cellBC')['intBC'].agg(set)
     cell_to_clone = {}
     for cell in df_filtered['cellBC'].unique():
-        cell_intBCs = set(df_filtered[df_filtered['cellBC'] == cell]['intBC'])
+        cell_intBCs = cell_to_intBCs[cell]
         best_clone = None
         best_overlap = 0
         for clone, clone_bcs in clone_to_intBCs.items():

@@ -8,7 +8,8 @@ def clone_calling_pearson_hdbscan_by_intBC(
         min_ibtbc_per_clone:int = 2, 
         min_cell_cluster_size: int = 10, # match nova-clone default
         min_cells_with_intBC:int = 10,
-        min_samples: int = 30
+        min_samples: int = 30,
+        cluster_selection_method: str = "eom",  # HDBSCAN default; "leaf" gives finer clusters
     ) -> dict:
 
     # Pre-filtering:
@@ -27,7 +28,8 @@ def clone_calling_pearson_hdbscan_by_intBC(
     corr = np.corrcoef(intBC_mat)
 
     # cluster intBCs using HDBSCAN
-    clusterer = hdbscan.HDBSCAN(min_cluster_size=min_ibtbc_per_clone, min_samples=min_samples)
+    clusterer = hdbscan.HDBSCAN(min_cluster_size=min_ibtbc_per_clone, min_samples=min_samples,
+                                cluster_selection_method=cluster_selection_method)
     clusterer.fit(corr)
     cluster_labels = clusterer.labels_
     intBCs = intBC_mat.index.tolist()
