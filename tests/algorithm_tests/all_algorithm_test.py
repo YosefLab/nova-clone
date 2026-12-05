@@ -18,6 +18,63 @@ from nova_clone.algorithm._utils import *
 from nova_clone.algorithm._clone_calling_algorithm import _check_are_clones
 
 
+def test_recursive_clone_call_does_not_resurrect_sequencing_errors_of_progenitors():
+    """
+    Sequencing-error barcodes of progenitor intBCs must not re-enter recursion.
+
+    Setup mirrors the basic recursive ABC / ABD split, plus AAB (edit distance 1
+    from progenitor AAA) co-occurring only in the CCC subclone. Top-level phase 1
+    correctly prunes AAB as a sequencing error of AAA, so AAB is absent from the
+    parent clone_intbc_set. The recursive step must not resurrect AAB after AAA
+    is removed as a progenitor: recursive input should be restricted to the
+    cleaned parent intBC set, otherwise AAB can reappear in a subclone intBC set.
+    """
+    rows = []
+    for cell in ["cellBC_1", "cellBC_11", "cellBC_2", "cellBC_22"]:
+        for intbc in ["AAA", "BBB", "CCC", "AAB"]:
+            rows.append([cell, intbc, 40])
+    for cell in ["cellBC_3", "cellBC_33", "cellBC_4", "cellBC_44"]:
+        for intbc in ["AAA", "BBB", "DDD"]:
+            rows.append([cell, intbc, 40])
+    for cell in ["cellBC_5"]:
+        for intbc in ["AAA", "BBB"]:
+            rows.append([cell, intbc, 40])
+    for cell in ["cellBC_6"]:
+        for intbc in ["AAA", "BBB", "CCC", "DDD"]:
+            rows.append([cell, intbc, 40])
+    intbc_table = pd.DataFrame(rows, columns=["cellBC", "intBC", "UMI_count"])
+
+    res = clone_calling_algorithm(
+        intbc_table_per_sample={"sample1": intbc_table},
+        min_intbc_cellbc_count=1,
+        edit_distance_cutoff=1,
+        min_cells_assigned=1,
+        recursive=True,
+        recursive_min_cells_assigned=2,
+    )
+
+    # Top-level filtering worked: AAB was recognized as a sequencing error of AAA.
+    assert res.metadata["pruned_sequencing_errors"] == [
+        (("AAB", 4), ("AAA", 10), 4, 1)
+    ]
+    assert res.clone_call.clone_intbc_sets["clone_0"] == {"AAA", "BBB", "CCC", "DDD"}
+
+    # Recursion should still recover the CCC / DDD split, without resurrecting AAB.
+    assert res.recursive_clone_call_integration_hierarchy == {
+        "clone_0": (
+            {"AAA", "BBB"},
+            {
+                "clone_0": ({"CCC"}, None),
+                "clone_1": ({"DDD"}, None),
+            },
+        ),
+    }
+    assert res.recursive_clone_call["clone_0"].clone_call.clone_intbc_sets == {
+        "clone_0": {"CCC"},
+        "clone_1": {"DDD"},
+    }
+
+
 def test_recursive_clone_calling_algorithm_cellbc_collision_across_samples():
     """
     CellBCs are only unique within a sample. Here, both samples use the same

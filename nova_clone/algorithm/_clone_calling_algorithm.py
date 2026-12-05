@@ -824,10 +824,11 @@ def _clone_calling_algorithm(
             # sequencing errors nor homoplastic intBCs, cimplifying the
             # recursive clone call.
             # TODO: This might be very slow - use groupby instead to precompute it for all clones?
+            intbcs_for_recursive_call = clone_intbc_set - progenitor_intbc_set
             intbc_table_per_sample_for_clone = {
                 sample: intbc_table.drop(
                     intbc_table[
-                        (intbc_table["intBC"].isin(progenitor_intbc_set))
+                        (~intbc_table["intBC"].isin(intbcs_for_recursive_call))
                         | (~intbc_table["cellBC"].isin(cells_in_clone_per_sample[sample]))
                     ].index
                 )
