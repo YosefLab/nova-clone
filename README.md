@@ -122,6 +122,7 @@ def clone_calling_algorithm(
     recursive_min_cells_assigned: int = 10,
     # Single-intBC clone recovery
     recover_single_intbc_clones: bool = False,
+    verbose: bool = True,
 ) -> CloneCallingAlgorithmReturnType:
     """
     Args:
@@ -205,6 +206,10 @@ def clone_calling_algorithm(
             available, we recommend using these to confirm that the single-intBC
             clones are high quality, and if there is overmerging we recommend
             splitting into different clones based on evolving lineage marks.
+            After phase 2, single-intBC clones are post-processed to keep only
+            cells whose de-novo intBC set equals the signature intBC, and the
+            clone intBC set is restricted to that signature.
+        verbose: If False, silence all algorithm logging output for this call.
 
     Returns:
         A `results` NamedTuple of type CloneCallingAlgorithmReturnType, which contains
