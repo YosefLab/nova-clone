@@ -17,7 +17,17 @@ import matplotlib.transforms as transforms
 # editable text in Illustrator
 matplotlib.rcParams['pdf.fonttype'] = 42
 matplotlib.rcParams['ps.fonttype'] = 42
-matplotlib.rcParams['font.size'] = 13
+# figures are drawn at their printed size: full A4 page width (210 mm), so fonts are in real points
+PAGE_WIDTH_IN = 210 / 25.4
+# applied in __main__ only: plot_summary_heatmap / plot_benchmark_lines_hard import this module and keep their own sizes
+PAGE_RC = {
+    'font.size': 7,
+    'axes.linewidth': 0.6,
+    'xtick.major.width': 0.6,
+    'ytick.major.width': 0.6,
+    'xtick.major.size': 2.5,
+    'ytick.major.size': 2.5,
+}
 import numpy as np
 import pandas as pd
 
@@ -45,7 +55,7 @@ KNOB_LABELS = {
     "missing_data_rate": "Missing data rate",
     "multiplet_rate": "Multiplet rate",
     "seq_error_sub_rate": "Sequencing error rate",
-    "homoplasy_sigma": "Homoplasy (library copy-number σ)",
+    "homoplasy_sigma": "Homoplasy\n(library copy-number σ)",
 }
 # model_name -> (display name, color, linestyle). Deep palette: crimson / navy / teal / ochre; trivial baselines in grey.
 # Methods often tie (e.g. at 1.0), so each gets its own dash pattern (and a small horizontal dodge, below);
@@ -58,13 +68,13 @@ MODELS = {
     "one_large_clone__2025_05_12_v2": ("One large clone", "#7F7F7F", "--"),
     "empty_clone_call__2025_05_12_v1": ("Empty call", "#BBBBBB", ":"),
 }
-LINE_KW = dict(marker="o", ms=4, lw=1.6)
+LINE_KW = dict(marker="o", ms=2.5, lw=1.0)
 BASELINE_LINE_KW = {
-    "one_large_clone__2025_05_12_v2": dict(marker="o", ms=3.5, lw=1.6),
-    "empty_clone_call__2025_05_12_v1": dict(marker="o", ms=3.5, lw=1.6),
+    "one_large_clone__2025_05_12_v2": dict(marker="o", ms=2, lw=1.0),
+    "empty_clone_call__2025_05_12_v1": dict(marker="o", ms=2, lw=1.0),
 }
-REPETITIONS = range(10)
-DODGE_PT = 2.5  # horizontal spacing between methods, in points (0 = no dodge)
+REPETITIONS = range(30)
+DODGE_PT = 1.5  # horizontal spacing between methods, in points (0 = no dodge)
 
 
 def cache_path(model_name, regime, seed):
@@ -113,7 +123,7 @@ def plot_metric_lines(df, rows, title=None, outpath=None, log_y=False, models=MO
     rows: list of (metric_name, y label).
     """
     n_rows = len(rows)
-    fig, axes = plt.subplots(n_rows, len(RANGES), figsize=(4.2 * len(RANGES), 3.0 * n_rows + 1.0),
+    fig, axes = plt.subplots(n_rows, len(RANGES), figsize=(PAGE_WIDTH_IN, 1.55 * n_rows + 0.75),
                              sharex="col", sharey="row", squeeze=False)
     for r, (metric_name, metric_label) in enumerate(rows):
         for ax, knob in zip(axes[r], RANGES):
@@ -123,15 +133,16 @@ def plot_metric_lines(df, rows, title=None, outpath=None, log_y=False, models=MO
     handles, labels = axes[0, 0].get_legend_handles_labels()
     # legend above the top right panel, so it does not take a column of its own.
     # it is left out of tight_layout (otherwise the columns get pushed apart), and space is reserved at the top
-    legend = axes[0, -1].legend(handles, labels, loc="lower right", bbox_to_anchor=(1.0, 1.02), ncol=3,
-                                frameon=False, fontsize=10, handlelength=2.5, columnspacing=1.0)
+    legend = fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 1 - 0.22 / fig.get_size_inches()[1]),
+                        ncol=len(handles), frameon=False, handlelength=2.5, columnspacing=1.5)
     legend.set_in_layout(False)
+    fig.align_xlabels(axes[-1])  # same height for every x label (the log-scale ticks are longer)
     fig_height = fig.get_size_inches()[1]
     if title:
-        fig.suptitle(title, x=0.02, ha="left")
-    fig.tight_layout(rect=(0, 0, 1, 1 - 0.75 / fig_height))
+        fig.suptitle(title, x=0.01, y=0.995, ha="left", va="top", fontsize=8)
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.42 / fig_height), w_pad=0.6, h_pad=0.4)
     if outpath:
-        fig.savefig(outpath, bbox_inches="tight", dpi=300)
+        fig.savefig(outpath, dpi=300)  # no bbox_inches="tight": it would change the page width
     return fig
 
 
@@ -186,6 +197,7 @@ REAL_MODELS = {k: v for k, v in MODELS.items() if k not in BASELINES}
 
 
 if __name__ == "__main__":
+    matplotlib.rcParams.update(PAGE_RC)
     outdir = os.path.join(OUTDIR, "lineplots")
     os.makedirs(outdir, exist_ok=True)
     df = load_results(list(PAPER_FIGURES))
@@ -201,7 +213,7 @@ if __name__ == "__main__":
             log_y=is_time,
             models=REAL_MODELS if is_time else MODELS,
         )
-        fig.savefig(os.path.join(outdir, f"lines_{metric}.png"), bbox_inches="tight", dpi=200)
+        fig.savefig(os.path.join(outdir, f"lines_{metric}.png"), dpi=300)
         plt.close(fig)
 
     # combined figures: one row per metric
@@ -222,5 +234,5 @@ if __name__ == "__main__":
             log_y=is_time,
             models=REAL_MODELS if is_time else MODELS,
         )
-        fig.savefig(os.path.join(outdir, f"combined_{name}.png"), bbox_inches="tight", dpi=150)
+        fig.savefig(os.path.join(outdir, f"combined_{name}.png"), dpi=300)
         plt.close(fig)

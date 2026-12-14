@@ -56,7 +56,7 @@ def slice_benchmark_clone_calling_number_of_clones():
         knobs=["number_superclones"],
         defaults={"number_superclones": 50},
         ranges={"number_superclones": [10, 25, 50, 100]},
-        repetitions=range(5),
+        repetitions=range(10),
         plot_model_params=None,
         metric_display_names=None,
         knob_display_names=None,

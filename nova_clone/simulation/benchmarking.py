@@ -296,6 +296,12 @@ def test_jaccard_similarity_between_barcodes_sets():
     )
     assert jaccard_similarity == expected_jaccard_similarity, f"Expected {expected_jaccard_similarity}, but got {jaccard_similarity}"
 
+def _ari_label(cell, clones):
+    """ARI label of a cell: its clone; "multiplet" if in more than one clone; a unique label if unassigned."""
+    clones = set(clones)
+    if len(clones) == 1:
+        return str(next(iter(clones)))
+    return "multiplet" if clones else f"unassigned_{cell}"
 
 def ARI_between_clones(
     cells_clone_dict_input: Dict[CellBCType, List[CloneType]],
@@ -894,8 +900,12 @@ def compare_clones(
             output_clones=output_clones, 
             matching_clones=matching_clones, 
         )
-        input_cells_ARI = {cell:[clone] for clone, cells in input_clones.items() for cell in cells if clone in matching_clones.values()}
-        ARI_score = ARI_between_clones(input_cells_ARI, cells_clone_output, matching_clones)
+        # global ARI over all true cells (merges, splits, multiplets and unassigned cells all count)
+        all_cells = sorted(cells_clone_input)
+        ARI_score = adjusted_rand_score(
+            [_ari_label(cell, cells_clone_input[cell]) for cell in all_cells],
+            [_ari_label(cell, cells_clone_output.get(cell, [])) for cell in all_cells],
+        )
         output = {
             "similarity_matrices_between_clones": similarity_matrices_between_clones,
             "jaccard-similarity": jaccard_similarity,

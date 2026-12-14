@@ -41,11 +41,11 @@ def slice_benchmark_clone_calling():
         ranges={
             "size_of_barcodes": [4, 8, 10, 12, 14], # [4, 8, 10, 12, 14],
             "seq_error_sub_rate": [0.0001, 0.001, 0.01, 0.05], # [0.0001, 0.001, 0.01, 0.05],  
-            "missing_data_rate": [0.01, 0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.8], # [0.01, 0.05, 0.1, 0.2, 0.3],  
+            "missing_data_rate": [0.05, 0.1, 0.2, 0.3, 0.5], # [0.01, 0.05, 0.1, 0.2, 0.3],  
             "multiplet_rate": [0.01, 0.05, 0.1, 0.2, 0.4], # [0.01, 0.05, 0.1, 0.2, 0.4],
             "homoplasy_sigma": [0, 0.5, 0.7, 1, 1.5], # was [0, 0.3, 0.6, 1, 1.5]; 0.5 = the default
         },
-        repetitions=range(10),
+        repetitions=range(30),
         plot_model_params=None,
         metric_display_names=None,
         knob_display_names=None,

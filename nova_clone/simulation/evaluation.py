@@ -71,8 +71,17 @@ def run_model_for_eval(
     if model_name == "clone_calling_algorithm":
         clone_calling_results = clone_calling_algorithm(
             {"sample0": synthetic_data["counts_missing_data"]},
-            recursive=True,
+            recursive=False,
             edit_distance_cutoff=2, ### 2 instead of default 4 because of simulation with 4 bases long barcodes.
+        )
+        recursive_clone_calling_results = None
+        clone_calling_results = clone_calling_results.clone_call
+    elif model_name == "clone_calling_algorithm_recursive":
+        # only for benchmark_recursive_calling.py; the regular benchmark runs without recursion so its time_model is the top-level call only
+        clone_calling_results = clone_calling_algorithm(
+            {"sample0": synthetic_data["counts_missing_data"]},
+            recursive=True,
+            edit_distance_cutoff=2,
         )
         recursive_clone_calling_results = clone_calling_results.recursive_clone_call
         clone_calling_results = clone_calling_results.clone_call
