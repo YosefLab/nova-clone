@@ -22,7 +22,7 @@ from ._pre_qc import (
     pre_qc_intbc_frequencies,
     pre_qc_intbcs_per_cellbc,
     pre_qc_max_umi_count_per_cellbc_quantiles,
-    pre_qc_umi_per_intbc_distribution,
+    pre_qc_umi_distribution,
 )
 
 
@@ -37,10 +37,10 @@ def pre_qc_complete_analysis(
         show_plot=show_plot,
         fig_path="pre_qc_max_umi_count_per_cellbc_quantiles" if fig_paths else None,
     )
-    pre_qc_umi_per_intbc_distribution(
+    pre_qc_umi_distribution(
         intbc_table_per_sample=intbc_table_per_sample,
         show_plot=show_plot,
-        fig_path="pre_qc_umi_per_intbc_distribution" if fig_paths else None,
+        fig_path="pre_qc_umi_distribution" if fig_paths else None,
     )
     pre_qc_intbcs_per_cellbc(
         intbc_table_per_sample=intbc_table_per_sample,

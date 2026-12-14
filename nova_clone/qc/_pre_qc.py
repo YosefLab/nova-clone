@@ -236,17 +236,18 @@ def test_pre_qc_max_umi_count_per_cellbc_quantiles():
     assert out.shape[0] >= 1
 
 
-def pre_qc_umi_per_intbc_distribution(
+def pre_qc_umi_distribution(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     show_plot: bool = True,
     fig_path: Optional[str] = None,
 ):
     """
-    Plot the distribution of UMI counts per intBC.
+    Plot the distribution of UMI counts across rows of the intBC tables.
 
-    This is useful to see how many intBCs have a high enough UMI count.
-    Those with a low UMI count are likely to be e.g. sequencing errors
-    and will be filtered out by the `min_intbc_umi_count` parameter.
+    Each row is a (cellBC, intBC) pair, so this shows how many of them
+    have a high enough UMI count. Rows with a low UMI count are likely to
+    be e.g. sequencing errors or background RNA and will be filtered out
+    by the `min_intbc_umi_count` parameter.
     """
     validate_intbc_table_per_sample(intbc_table_per_sample)
 
@@ -260,15 +261,14 @@ def pre_qc_umi_per_intbc_distribution(
     # Extract keys and values
     x_values = list(res.keys())
     heights = list(res.values())
-    # Create a boxplot of UMI_count per intBC
     plt.bar(
         x_values, heights, width=0.4, align="center", color="blue", edgecolor="blue"
     )
     plt.title(
-        f"Number of UMIs per intBC\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
+        f"Number of UMIs per row\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
     )
     plt.xlabel("Number of UMIs")
-    plt.ylabel("Number of intBCs")
+    plt.ylabel("Number of rows")
 
     if fig_path is not None:
         plt.savefig(fig_path, bbox_inches='tight', dpi=300)
@@ -279,7 +279,7 @@ def pre_qc_umi_per_intbc_distribution(
     return umi_count_list
 
 
-def test_pre_qc_umi_per_intbc_distribution():
+def test_pre_qc_umi_distribution():
     intbc_table_0 = pd.DataFrame(
         data=[
             ["cellBC_1", "AAA", 40],
@@ -314,7 +314,7 @@ def test_pre_qc_umi_per_intbc_distribution():
         columns=["cellBC", "intBC", "UMI_count"],
     )
     intbc_table_per_sample = {"sample0": intbc_table_0, "sample1": intbc_table_1}
-    res = pre_qc_umi_per_intbc_distribution(intbc_table_per_sample=intbc_table_per_sample, show_plot=False, fig_path=None)
+    res = pre_qc_umi_distribution(intbc_table_per_sample=intbc_table_per_sample, show_plot=False, fig_path=None)
     assert(res == [1, 2, 4, 5, 10, 20, 30, 33, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 41, 42])
 
 
