@@ -193,7 +193,7 @@ def pre_qc_max_umi_count_per_cellbc_quantiles(
 
     quantiles = np.quantile(res, np.arange(0.05, 1.0, 0.05))
     quantiles_df = pd.DataFrame(
-        {"Quantile": np.arange(0.05, 1.0, 0.05), "Max UMI_count": quantiles}
+        {"Quantile": np.arange(0.05, 1.0, 0.05), "Max UMI_count per cellBC": quantiles}
     )
     quantiles_df = quantiles_df.set_index("Quantile")
     res = quantiles_df.T
@@ -265,10 +265,10 @@ def pre_qc_umi_distribution(
         x_values, heights, width=0.4, align="center", color="blue", edgecolor="blue"
     )
     plt.title(
-        f"Number of UMIs per row\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
+        f"Number of UMIs per intBC\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
     )
     plt.xlabel("Number of UMIs")
-    plt.ylabel("Number of rows")
+    plt.ylabel("Number of intBCs")
 
     if fig_path is not None:
         plt.savefig(fig_path, bbox_inches='tight', dpi=300)

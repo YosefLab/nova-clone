@@ -9,7 +9,7 @@ import time
 from ._types import *
 
 from ._logging import logger
-from ._pre_qc import pre_qc_umi_distribution
+from . import _pre_qc
 
 
 class PruneLowUMICountIntBCsReturnType(NamedTuple):
@@ -50,7 +50,12 @@ def prune_low_umi_count_intbcs(
     if validate:
         validate_intbc_table_per_sample(intbc_table_per_sample)
     if pre_qc_plots_dir is not None:
-        pre_qc_umi_distribution(
+        _pre_qc.pre_qc_max_umi_count_per_cellbc_quantiles(
+            intbc_table_per_sample=intbc_table_per_sample,
+            show_plot=True,
+            fig_path=os.path.join(pre_qc_plots_dir, "pre_qc_max_umi_count_per_cellbc_quantiles"),
+        )
+        _pre_qc.pre_qc_umi_distribution(
             intbc_table_per_sample=intbc_table_per_sample,
             show_plot=True,
             fig_path=os.path.join(pre_qc_plots_dir, "pre_qc_umi_distribution")
