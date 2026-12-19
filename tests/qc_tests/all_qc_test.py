@@ -1,3 +1,4 @@
+from nova_clone.algorithm._pre_qc import *
 from nova_clone.qc import *
 from nova_clone.qc._clone_intbc_sets import *
 from nova_clone.qc._compare_clone_calls import *
@@ -7,4 +8,3 @@ from nova_clone.qc._inter_clonal_kinship import *
 from nova_clone.qc._intra_clonal_kinship import *
 from nova_clone.qc._multiplet_rate import *
 from nova_clone.qc._number_of_clones import *
-from nova_clone.qc._pre_qc import *

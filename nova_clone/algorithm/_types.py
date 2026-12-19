@@ -5,7 +5,7 @@ Functions performing data type validation also reside here.
 """
 
 from collections import defaultdict
-from typing import Dict, List, NamedTuple, Set, Tuple, TypeVar, Union
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple, TypeVar, Union
 
 from multiset import Multiset
 import pandas as pd

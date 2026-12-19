@@ -17,7 +17,7 @@ from ._inter_clonal_kinship import qc_inter_clonal_kinship
 from ._intra_clonal_kinship import qc_intra_clonal_kinship
 from ._multiplet_rate import qc_multiplet_rate, qc_multiplet_rate_per_clone
 from ._number_of_clones import qc_number_of_clones
-from ._pre_qc import (
+from nova_clone.algorithm._pre_qc import (
     pre_qc_edit_distance_distribution,
     pre_qc_intbc_frequencies,
     pre_qc_intbcs_per_cellbc,
