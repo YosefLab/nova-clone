@@ -193,7 +193,7 @@ def pre_qc_max_umi_count_per_cellbc_quantiles(
 
     quantiles = np.quantile(res, np.arange(0.05, 1.0, 0.05))
     quantiles_df = pd.DataFrame(
-        {"Quantile": np.arange(0.05, 1.0, 0.05), "Max UMI_count per cellBC": quantiles}
+        {"Quantile": np.arange(0.05, 1.0, 0.05), "Max UMI_count": quantiles}
     )
     quantiles_df = quantiles_df.set_index("Quantile")
     res = quantiles_df.T
