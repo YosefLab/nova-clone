@@ -4,6 +4,7 @@ Module for the clone calling algorithm.
 The main function exposed by this module is the `clone_calling_algorithm`.
 """
 
+import os
 import time
 from collections import defaultdict
 from copy import deepcopy
@@ -261,6 +262,8 @@ def clone_calling_algorithm(
     # Single-intBC clone recovery
     recover_single_intbc_clones: bool = False,
     verbose: bool = True,
+    # pre-QC plots for detecting issues with algorithm parameters
+    pre_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
     _homoplastic_pruning_step__p_max_cutoff: float = 0.5,
@@ -359,6 +362,10 @@ def clone_calling_algorithm(
             cells whose de-novo intBC set equals the signature intBC, and the
             clone intBC set is restricted to that signature.
         verbose: If False, silence all algorithm logging output for this call.
+        pre_qc_plots_dir: If provided, we will write out QC plots to identify potential
+            issues with the algorithm's parameter settings. E.g. we will plot the
+            edit distance distribution -- our recommendation is to set the
+            edit_distance_cutoff to exclude the left mode of the distribution.
         _sequencing_error_pruning_step__co_occurrence_cutoff: This establishes
             how frequently intBC `x` needs to co-occur with intBC `y` having a
             similar sequence (as determined by the edit_distance_cutoff above)
@@ -468,6 +475,7 @@ def clone_calling_algorithm(
             recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
             recursive_min_cells_assigned=recursive_min_cells_assigned,
             recover_single_intbc_clones=recover_single_intbc_clones,
+            pre_qc_plots_dir=pre_qc_plots_dir,
             _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,
             _homoplastic_pruning_step__p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
             _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,
@@ -499,6 +507,8 @@ def _clone_calling_algorithm(
     recursive_min_cells_assigned: int = 10,
     # Single-intBC clone recovery
     recover_single_intbc_clones: bool = False,
+    # pre-QC plots for detecting issues with algorithm parameters
+    pre_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
     _homoplastic_pruning_step__p_max_cutoff: float = 0.5,
@@ -554,11 +564,15 @@ def _clone_calling_algorithm(
         if "_" in sample:
             raise ValueError("The sample names should not contain underscores.")
 
+    if pre_qc_plots_dir is not None:
+        os.makedirs(pre_qc_plots_dir, exist_ok=True)
+
     # Filter intBCs based on min_intbc_umi_count
     intbc_table_per_sample = prune_low_umi_count_intbcs(
         intbc_table_per_sample=intbc_table_per_sample,
         min_intbc_umi_count=min_intbc_umi_count,
         validate=False,
+        pre_qc_plots_dir=pre_qc_plots_dir,
     ).intbc_table_per_sample
 
     # Filter intBCs based on `custom_intbc_filtering_function`
@@ -858,6 +872,7 @@ def _clone_calling_algorithm(
                 recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
                 recursive_min_cells_assigned=recursive_min_cells_assigned,
                 _validate_inputs=False,
+                pre_qc_plots_dir=None,
             )
             # Check how many cells were mapped in the recursive clone call, to determine if we should retain the recursive split.
             num_subclones_found = len(

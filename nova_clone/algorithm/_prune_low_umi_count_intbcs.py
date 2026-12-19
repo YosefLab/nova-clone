@@ -3,12 +3,13 @@ This module implements filtering of intBCs based on UMI counts.
 
 The main function exposed by this module is `prune_low_umi_count_intbcs`.
 """
-
+import os
 import time
 
 from ._types import *
 
 from ._logging import logger
+from ._pre_qc import pre_qc_umi_distribution
 
 
 class PruneLowUMICountIntBCsReturnType(NamedTuple):
@@ -34,6 +35,7 @@ def prune_low_umi_count_intbcs(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     min_intbc_umi_count: int,
     validate: bool = True,
+    pre_qc_plots_dir: Optional[str] = None,
 ) -> PruneLowUMICountIntBCsReturnType:
     """
     Prunes away all intBCs with low UMI counts.
@@ -47,6 +49,12 @@ def prune_low_umi_count_intbcs(
     logger.info("Going to prune_low_umi_count_intbcs ...")
     if validate:
         validate_intbc_table_per_sample(intbc_table_per_sample)
+    if pre_qc_plots_dir is not None:
+        pre_qc_umi_distribution(
+            intbc_table_per_sample=intbc_table_per_sample,
+            show_plot=True,
+            fig_path=os.path.join(pre_qc_plots_dir, "pre_qc_umi_distribution")
+        )
     new_intbc_table_per_sample = {}
     for sample_name, intbc_table in intbc_table_per_sample.items():
         new_intbc_table = intbc_table[
