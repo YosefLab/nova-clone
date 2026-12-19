@@ -60,6 +60,18 @@ def prune_low_umi_count_intbcs(
             show_plot=True,
             fig_path=os.path.join(pre_qc_plots_dir, "pre_qc_umi_distribution")
         )
+        _pre_qc.pre_qc_intbcs_per_cellbc(
+            intbc_table_per_sample=intbc_table_per_sample,
+            min_intbc_umi_count=min_intbc_umi_count,
+            show_plot=True,
+            fig_path=os.path.join(pre_qc_plots_dir, "pre_qc_intbcs_per_cellbc"),
+        )
+        _pre_qc.pre_qc_intbc_frequencies(
+            intbc_table_per_sample=intbc_table_per_sample,
+            min_intbc_umi_count=min_intbc_umi_count,
+            show_plot=True,
+            fig_path=os.path.join(pre_qc_plots_dir, "pre_qc_intbc_frequencies"),
+        )
     new_intbc_table_per_sample = {}
     for sample_name, intbc_table in intbc_table_per_sample.items():
         new_intbc_table = intbc_table[
