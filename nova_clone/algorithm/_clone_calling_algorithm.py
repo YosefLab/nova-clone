@@ -746,6 +746,16 @@ def _clone_calling_algorithm(
         # check the post-QC plots closely.
         _homoplastic_pruning_step__p_max_cutoff = -1
 
+    if min_intbc_cellbc_count > min_cells_assigned:
+        raise ValueError(
+            f"You specified `min_cells_assigned={min_cells_assigned}`, which suggests you are interested "
+            f"in recovering clones with as few as {min_cells_assigned} cells. However, you also specified "
+            f"`min_intbc_cellbc_count={min_intbc_cellbc_count}`, so you won't really be able to recover any clones "
+            f"smaller than {min_intbc_cellbc_count} cells. To avoid usage errors, we require that "
+            f"min_intbc_cellbc_count <= min_cells_assigned always. Please lower min_intbc_cellbc_count if "
+            f"you trully wish to recover smaller clones."
+        )
+
     st = time.time()
     logger.info(
         "*********************************************************************************"
