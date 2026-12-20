@@ -263,9 +263,7 @@ def clone_calling_algorithm(
     recursive_min_cells_assigned: int = 10,
     # Single-intBC clone recovery
     recover_single_intbc_clones: bool = False,
-    verbose: bool = True,
-    # algorithm QC plots for detecting issues with algorithm parameters
-    algorithm_qc_plots_dir: Optional[str] = None,
+    verbose: bool = False,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
     _homoplastic_pruning_step__p_max_cutoff: float = 0.5,
@@ -364,8 +362,10 @@ def clone_calling_algorithm(
             cells whose de-novo intBC set equals the signature intBC, and the
             clone intBC set is restricted to that signature.
         verbose: If False, silence all algorithm logging output for this call.
-        algorithm_qc_plots_dir: If provided, we will write out QC plots to identify potential
-            issues with the algorithm's parameter settings. E.g. we will plot the
+            When `verbose=True`, algorithm-specific QC plots (e.g. showing the edit
+            distance distribution between intBCs) will be plotted at the directory
+            `algorithm_qc_plots_dir`. These can aid in identifying issues with the
+            parameter settings of NovaClone. E.g. we will plot the
             edit distance distribution -- our recommendation is to set the
             edit_distance_cutoff to exclude the left mode of the distribution.
         _sequencing_error_pruning_step__co_occurrence_cutoff: This establishes
@@ -477,7 +477,7 @@ def clone_calling_algorithm(
             recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
             recursive_min_cells_assigned=recursive_min_cells_assigned,
             recover_single_intbc_clones=recover_single_intbc_clones,
-            algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+            algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
             _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,
             _homoplastic_pruning_step__p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
             _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,
