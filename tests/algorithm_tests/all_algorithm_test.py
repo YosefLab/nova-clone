@@ -51,6 +51,7 @@ def test_recursive_clone_call_does_not_resurrect_sequencing_errors_of_progenitor
         min_cells_assigned=1,
         recursive=True,
         recursive_min_cells_assigned=2,
+        verbose=False,
     )
 
     # Top-level filtering worked: AAB was recognized as a sequencing error of AAA.
@@ -108,6 +109,7 @@ def test_recursive_clone_calling_algorithm_cellbc_collision_across_samples():
         min_cells_assigned=1,
         recursive=True,
         recursive_min_cells_assigned=2,
+        verbose=False,
     )
     clone_call = clone_call_namedtuple.clone_call
     _check_are_clones(
@@ -183,6 +185,7 @@ def test_recursive_clone_call_when_clone_intbc_graph_starts_disconnected(monkeyp
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,
         recursive=True,
+        verbose=False,
     )
     assert list(res.clone_call.clone_intbc_sets.values()) == [
         {"L1", "L2", "L3", "S1", "S2", "S3"}

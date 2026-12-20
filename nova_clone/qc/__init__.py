@@ -169,6 +169,7 @@ def test_qc():
     clone_call = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
+        verbose=False,
     ).clone_call
 
     qc_complete_analysis(

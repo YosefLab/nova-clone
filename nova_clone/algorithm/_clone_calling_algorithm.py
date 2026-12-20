@@ -263,7 +263,7 @@ def clone_calling_algorithm(
     recursive_min_cells_assigned: int = 10,
     # Single-intBC clone recovery
     recover_single_intbc_clones: bool = False,
-    verbose: bool = False,
+    verbose: bool = True,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
     _homoplastic_pruning_step__p_max_cutoff: float = 0.5,
@@ -1182,6 +1182,7 @@ def test_clone_calling_algorithm_mini():
         min_cells_assigned=1,
         # Collapse 1-edit neighbors of an already-kept intBC (drops FFH vs FFF).
         edit_distance_cutoff_phase_2=1,
+        verbose=False,
     ).clone_call
     _check_are_clones(
         clone_call=clone_call,
@@ -1266,6 +1267,7 @@ def test_recursive_clone_calling_algorithm_mini():
         min_cells_assigned=1,
         recursive=True,
         recursive_min_cells_assigned=2,
+        verbose=False,
     )
     clone_call = clone_call_namedtuple.clone_call
     recursive_clone_call = clone_call_namedtuple.recursive_clone_call
@@ -1404,6 +1406,7 @@ def test_recursive_clone_calling_algorithm_larger():
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,
         recursive=True,
+        verbose=False,
     )
     clone_call = clone_call_namedtuple.clone_call
     recursive_clone_call = clone_call_namedtuple.recursive_clone_call
@@ -1461,6 +1464,7 @@ def test_recursive_clone_calling_algorithm_on_real_data():
             )
         },
         recursive=True,
+        verbose=False,
     )
 
     clone_to_cells_mapping = res.clone_call.clone_to_cells_mapping
@@ -1579,6 +1583,7 @@ def test_clone_calling_algorithm_doublet():
     clone_call = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
+        verbose=False,
     ).clone_call
 
     _check_are_clones(
@@ -1656,6 +1661,7 @@ def test_clone_calling_algorithm_single_intBC_clones():
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
         recover_single_intbc_clones=True,
+        verbose=False,
     ).clone_call
 
     _check_are_clones(
@@ -1708,6 +1714,7 @@ def test_clone_calling_algorithm_single_intBC_clones_trivial():
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
         recover_single_intbc_clones=True,
+        verbose=False,
     ).clone_call
 
     _check_are_clones(
@@ -1769,6 +1776,7 @@ def test_clone_calling_algorithm_single_intBC_clones__border_case():
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
         recover_single_intbc_clones=True,
+        verbose=False,
     ).clone_call
 
     _check_are_clones(
@@ -1785,6 +1793,7 @@ def test_clone_calling_algorithm_single_intBC_clones__border_case():
         edit_distance_cutoff=0,  # Turn off sequencing error correction
         recover_single_intbc_clones=True,
         _final_cell_assignment_step__min_overlap_for_assigning_cellbc=2,
+        verbose=False,
     ).clone_call
 
     _check_are_clones(
