@@ -223,15 +223,18 @@ def pre_qc_max_umi_count_per_cellbc_quantiles(
     res.columns = [f"{int(q * 100)}%" for q in res.columns]
     display(res)
     if fig_path is not None:
-        fig, ax = plt.subplots(figsize=(len(res.columns) * 1.2, len(res) * 0.5))
+        fig, ax = plt.subplots(figsize=(len(res.columns) * 1.2, (len(res) + 1) * 0.4))
         ax.axis('off')  # Turn off axis
 
-        # Create table and render
-        table = pd.plotting.table(ax, res, loc='center', cellLoc='center')
+        # Create table and render. bbox makes the table fill the axes exactly,
+        # so that the title does not overlap it.
+        table = pd.plotting.table(ax, res.round(1), cellLoc='center', bbox=[0, 0, 1, 1])
 
         # Optional: Resize font
         table.auto_set_font_size(False)
         table.set_fontsize(10)
+
+        ax.set_title("Quantiles of max UMI count per cellBC")
 
         # Save to file
         plt.savefig(fig_path, bbox_inches='tight', dpi=300)
