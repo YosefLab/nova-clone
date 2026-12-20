@@ -548,12 +548,23 @@ def qc_plots__before__prune_low_umi_count_intbcs(
 def qc__before__prune_low_cellbc_count_intbcs(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     min_intbc_umi_count: int,
+    min_intbc_cellbc_count: int,
     algorithm_qc_plots_dir: Optional[str] = None,
 ):
     if algorithm_qc_plots_dir is None:
         return
+    cellbc_count_per_intbc = pd.concat(intbc_table_per_sample.values()).groupby("intBC").size()
+    is_pruned = cellbc_count_per_intbc < min_intbc_cellbc_count
+    pct_intbcs_to_be_pruned = round(
+        100.0 * is_pruned.sum() / max(len(is_pruned), 1), 1
+    )
+    pct_rows_dropped = round(
+        100.0 * cellbc_count_per_intbc[is_pruned].sum() / max(cellbc_count_per_intbc.sum(), 1), 1
+    )
     commentary = "\n[A left mode is characteristic of rare intBCs and sequencing errors]"
-    commentary += f"\n[NovaClone will proceed to prune intBCs with frequency less than {min_intbc_umi_count}]"
+    commentary += f"\n[NovaClone will proceed to prune intBCs seen in less than {min_intbc_cellbc_count} cellBCs."
+    commentary += f"\nThis amounts to {pct_intbcs_to_be_pruned}% of intBCs,"
+    commentary += f"\nwhich account for {pct_rows_dropped}% of rows in the intBC table(s).]"
     _pre_qc.pre_qc_intbc_frequencies(
         intbc_table_per_sample=intbc_table_per_sample,
         min_intbc_umi_count=min_intbc_umi_count,
@@ -741,6 +752,7 @@ def _clone_calling_algorithm(
     qc__before__prune_low_cellbc_count_intbcs(
         intbc_table_per_sample=intbc_table_per_sample,
         min_intbc_umi_count=min_intbc_umi_count,
+        min_intbc_cellbc_count=min_intbc_cellbc_count,
         algorithm_qc_plots_dir=algorithm_qc_plots_dir,
     )
     intbc_table_per_sample = prune_low_cellbc_count_intbcs(
