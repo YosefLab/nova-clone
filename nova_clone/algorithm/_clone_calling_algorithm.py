@@ -10,6 +10,7 @@ from collections import defaultdict
 from copy import deepcopy
 from typing import Any, Callable, Dict, List, Optional
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -552,6 +553,25 @@ def qc__after__prune_low_cellbc_count_intbcs(
     )
 
 
+def qc__after__prune_likely_sequencing_errors(
+    edit_distances: List[float],
+    algorithm_qc_plots_dir: Optional[str] = None,
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    # We simply plot the distribution of edit distances
+    plt.hist(edit_distances)
+    plt.xlabel("edit distance")
+    plt.ylabel("frequency")
+    title = "Distribution of edit distances for co-occuring intBCs"
+    title += "\n[A left mode is typical of sequencing errors;"
+    title += "\nNovaClone prunes all these intBCs]"
+    plt.title(title)
+    plt.savefig(os.path.join(algorithm_qc_plots_dir, "edit_distance_distribution"), bbox_inches='tight', dpi=300)
+    plt.show()
+    plt.close()
+
+
 def _clone_calling_algorithm(
     ##### Public parameters (defaults should work well on most datasets) #####
     # Phase 1 parameters
@@ -679,6 +699,10 @@ def _clone_calling_algorithm(
         intbc_graph=intbc_graph,
         edit_distance_cutoff=edit_distance_cutoff,  # noqa
         co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,  # noqa
+    )
+    qc__after__prune_likely_sequencing_errors(
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+        edit_distances=prune_likely_sequencing_errors_return.edit_distances,
     )
     intbc_graph = prune_likely_sequencing_errors_return.intbc_graph
     pruned_sequencing_errors = (
