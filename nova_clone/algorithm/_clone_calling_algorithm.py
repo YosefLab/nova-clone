@@ -520,10 +520,22 @@ def qc_plots__before__prune_low_umi_count_intbcs(
         fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_max_umi_count_per_cellbc_quantiles"),
         commentary=commentary,
     )
+
+    umi_counts = pd.concat(
+        [intbc_table["UMI_count"] for intbc_table in intbc_table_per_sample.values()]
+    )
+    pct_rows_dropped = round(100.0 * (umi_counts < min_intbc_umi_count).mean(), 1)
+    commentary = (
+        f"\n[NovaClone will remove all intBCs with fewer than {min_intbc_umi_count} UMIs "
+        f"\n(`min_intbc_umi_count={min_intbc_umi_count}`)."
+        f"\nThis means {pct_rows_dropped}% of rows in the intBC table(s) will be dropped."
+        f"\nThis is effective at removing background RNA and (some) sequencing errors.]"
+    )
     _pre_qc.pre_qc_umi_distribution(
         intbc_table_per_sample=intbc_table_per_sample,
         show_plot=True,
-        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_umi_distribution")
+        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_umi_distribution"),
+        commentary=commentary,
     )
     _pre_qc.pre_qc_intbcs_per_cellbc(
         intbc_table_per_sample=intbc_table_per_sample,

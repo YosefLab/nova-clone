@@ -270,6 +270,7 @@ def pre_qc_umi_distribution(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     show_plot: bool = True,
     fig_path: Optional[str] = None,
+    commentary: Optional[str] = None,
 ):
     """
     Plot the distribution of UMI counts across rows of the intBC tables.
@@ -294,9 +295,10 @@ def pre_qc_umi_distribution(
     plt.bar(
         x_values, heights, width=0.4, align="center", color="blue", edgecolor="blue"
     )
-    plt.title(
-        f"Histogram of number of UMIs per intBC\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
-    )
+    title = f"Histogram of number of UMIs per intBC\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
+    if commentary is not None:
+        title += commentary
+    plt.title(title)
     plt.xlabel("Number of UMIs")
     plt.ylabel("Number of intBCs with this many UMIs")
 
