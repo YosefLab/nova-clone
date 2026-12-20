@@ -498,10 +498,27 @@ def qc_plots__before__prune_low_umi_count_intbcs(
 ):
     if algorithm_qc_plots_dir is None:
         return
+    max_umi_count_per_cellbc = pd.concat(
+        [
+            intbc_table.groupby("cellBC")["UMI_count"].max()
+            for intbc_table in intbc_table_per_sample.values()
+        ]
+    )
+    pct_cellbcs_which_lose_all_intbcs = round(
+        100.0 * (max_umi_count_per_cellbc < min_intbc_umi_count).mean(), 1
+    )
+    commentary = (
+        f"\n[e.g. if a cellBC has intBCs+UMI_counts ('AACG', 15), ('TCTG', 7) then its 'max UMI count' is 15."
+        f"\nYou are running NovaClone with `min_intbc_umi_count={min_intbc_umi_count}`,"
+        f"\nwhich means {pct_cellbcs_which_lose_all_intbcs}% of your cellBCs will lose ALL intBCs."
+        f"\nThis is fine for e.g. empty droplets, but if this fraction seems too high"
+        f"\nyou might want to consider reducing `min_intbc_umi_count` in NovaClone.]"
+    )
     _pre_qc.pre_qc_max_umi_count_per_cellbc_quantiles(
         intbc_table_per_sample=intbc_table_per_sample,
         show_plot=True,
         fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_max_umi_count_per_cellbc_quantiles"),
+        commentary=commentary,
     )
     _pre_qc.pre_qc_umi_distribution(
         intbc_table_per_sample=intbc_table_per_sample,
@@ -686,6 +703,8 @@ def _clone_calling_algorithm(
 
     if algorithm_qc_plots_dir is not None:
         os.makedirs(algorithm_qc_plots_dir, exist_ok=True)
+
+    # TODO: plot raw edit distance distribution.
 
     # Filter intBCs based on min_intbc_umi_count
     qc_plots__before__prune_low_umi_count_intbcs(

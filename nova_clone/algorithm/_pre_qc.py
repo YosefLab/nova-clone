@@ -192,6 +192,7 @@ def pre_qc_max_umi_count_per_cellbc_quantiles(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     show_plot: bool = True,
     fig_path: Optional[str] = None,
+    commentary: Optional[str] = None,
 ) -> pd.DataFrame:
     """
     Plot the max UMI count for each cellBC.
@@ -234,7 +235,10 @@ def pre_qc_max_umi_count_per_cellbc_quantiles(
         table.auto_set_font_size(False)
         table.set_fontsize(10)
 
-        ax.set_title("Quantiles of max UMI count per cellBC")
+        title = "Quantiles of max UMI count per cellBC"
+        if commentary is not None:
+            title += commentary
+        ax.set_title(title)
 
         # Save to file
         plt.savefig(fig_path, bbox_inches='tight', dpi=300)
