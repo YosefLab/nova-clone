@@ -28,6 +28,7 @@ class PruneLikelySequencingErrorsReturnType(NamedTuple):
         sequencing_errors_and_originals: List of
             ((sequencing error found, counts), (original sequenct, counts),
             co-counts)
+        edit_distances: The list of edit distances; a left mode is characteristic of sequencing errors.
     """
 
     intbc_graph: GraphType
@@ -37,6 +38,7 @@ class PruneLikelySequencingErrorsReturnType(NamedTuple):
     sequencing_errors_and_originals: List[
         Tuple[Tuple[IntBCType, int], Tuple[IntBCType, int], int]
     ]
+    edit_distances: List[int]
 
 
 def prune_likely_sequencing_errors(
@@ -66,6 +68,7 @@ def prune_likely_sequencing_errors(
     logger.info("Going to prune_likely_sequencing_errors ...")
     intbcs_to_prune = []
     sequencing_errors_and_originals = []
+    edit_distances = []
     edge_counts, intbc_counts = intbc_graph
     for intbc in intbc_counts:
         intbc_count = intbc_counts[intbc]
@@ -75,6 +78,7 @@ def prune_likely_sequencing_errors(
                 p_yx = co_counts / intbc_count
                 if p_yx >= co_occurrence_cutoff:
                     d = editdistance.eval(intbc, neighbor)
+                    edit_distances.append(d)
                     if d <= edit_distance_cutoff:
                         intbcs_to_prune.append(intbc)
                         sequencing_errors_and_originals.append(
@@ -100,6 +104,7 @@ def prune_likely_sequencing_errors(
         percent_sequencing_errors_found=percent_sequencing_errors_found,
         total_time=total_time,
         sequencing_errors_and_originals=sequencing_errors_and_originals,
+        edit_distances=edit_distances,
     )
     edge_counts, node_counts = pruned_graph
     num_nodes = len(node_counts)
