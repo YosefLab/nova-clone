@@ -622,7 +622,7 @@ def qc__after__prune_likely_sequencing_errors(
     pct_intbcs_to_be_pruned = round(
         100.0 * intbc_column[is_pruned].nunique() / max(intbc_column.nunique(), 1), 1
     )
-    pct_rows_dropped = round(100.0 * is_pruned.sum() / max(len(is_pruned), 1), 1)s
+    pct_rows_dropped = round(100.0 * is_pruned.sum() / max(len(is_pruned), 1), 1)
     title = "Distribution of edit distances for highly co-occuring intBCs in the intBC graph"
     title += f"\n[Two intBCs i and j are 'highly co-occuring' if:"
     title += f"\ncounts(i, j) / min(counts(i), counts(j)) >= {ratio}]"
