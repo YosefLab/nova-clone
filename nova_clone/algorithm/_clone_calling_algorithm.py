@@ -527,7 +527,7 @@ def qc__before__prune_low_cellbc_count_intbcs(
         intbc_table_per_sample=intbc_table_per_sample,
         min_intbc_umi_count=min_intbc_umi_count,
         show_plot=True,
-        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_intbc_frequencies"),
+        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_intbc_frequencies__before__prune_low_cellbc_count_intbcs"),
         commentary=commentary,
     )
 
