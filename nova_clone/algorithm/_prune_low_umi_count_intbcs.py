@@ -48,7 +48,6 @@ def prune_low_umi_count_intbcs(
     logger.info("Going to prune_low_umi_count_intbcs ...")
     if validate:
         validate_intbc_table_per_sample(intbc_table_per_sample)
-
     new_intbc_table_per_sample = {}
     for sample_name, intbc_table in intbc_table_per_sample.items():
         new_intbc_table = intbc_table[
