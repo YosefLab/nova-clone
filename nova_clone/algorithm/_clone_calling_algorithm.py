@@ -582,6 +582,33 @@ def qc__after__prune_likely_sequencing_errors(
     plt.close()
 
 
+def qc__after__prune_likely_homoplastic_intbcs(
+    p_max_list: List[float],
+    algorithm_qc_plots_dir: Optional[str],
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    # Histogram of p_max distribution
+    plt.hist(p_max_list)
+    plt.xlabel("p_max value")
+    plt.ylabel("Number of intBCs with this value of p_max")
+    plt.title(
+        "p_max distribution"
+        "\n(p_max(intBC i) = max_j counts(intBC i, intBC j) / counts(intBC i))"
+        "\n[Reliable intBCs have a p_max close to 1."
+        "\nNovaClone will prune all intBCs with p_max < 0.5."
+        "\nThis prunes (some) homoplastic intBCs and background RNA contaminants."
+        "\nSingle intBC clones are, in particular, also removed. If you wish to retain"
+        "\nsingle intBC clones, please run NovaClone with `recover_single_intbc_clones=True`;"
+        "\nhowever, NovaClone will be more suceptible to over-merging clones"
+        "\n(this favors recall over precision for clone recovery).]"
+    )
+    plt.savefig(os.path.join(algorithm_qc_plots_dir, "p_max_distribution"), bbox_inches='tight', dpi=300)
+    plt.show()
+    plt.close()
+
+
+
 def _clone_calling_algorithm(
     ##### Public parameters (defaults should work well on most datasets) #####
     # Phase 1 parameters
@@ -722,10 +749,15 @@ def _clone_calling_algorithm(
 
     # Prune intBCs with p_max too low.
     # This gets rid of highly homoplastic intBCs.
-    intbc_graph = prune_likely_homoplastic_intbcs(
+    prune_likely_homoplastic_intbcs__res_dict = prune_likely_homoplastic_intbcs(
         intbc_graph=intbc_graph,
         p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
-    ).intbc_graph
+    )
+    intbc_graph = prune_likely_homoplastic_intbcs__res_dict.intbc_graph
+    qc__after__prune_likely_homoplastic_intbcs(
+        p_max_list=prune_likely_homoplastic_intbcs__res_dict.p_max_list,
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+    )
 
     # Keep reliable edges only
     intbc_graph = keep_reliable_edges(
