@@ -595,6 +595,8 @@ def qc__after__prune_low_cellbc_count_intbcs(
 
 
 def qc__after__prune_likely_sequencing_errors(
+    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    pruned_intbcs: List[IntBCType],
     edit_distance_cutoff: int,
     edit_distances: List[float],
     ratio: float,
@@ -613,12 +615,22 @@ def qc__after__prune_likely_sequencing_errors(
         plt.xticks(range(1, max_edit_distance + 1))
     plt.xlabel("edit distance")
     plt.ylabel("frequency")
+    intbc_column = pd.concat(
+        [intbc_table["intBC"] for intbc_table in intbc_table_per_sample.values()]
+    )
+    is_pruned = intbc_column.isin(set(pruned_intbcs))
+    pct_intbcs_to_be_pruned = round(
+        100.0 * intbc_column[is_pruned].nunique() / max(intbc_column.nunique(), 1), 1
+    )
+    pct_rows_dropped = round(100.0 * is_pruned.sum() / max(len(is_pruned), 1), 1)s
     title = "Distribution of edit distances for highly co-occuring intBCs in the intBC graph"
     title += f"\n[Two intBCs i and j are 'highly co-occuring' if:"
     title += f"\ncounts(i, j) / min(counts(i), counts(j)) >= {ratio}]"
     title += "\n[The left tail may contain sequencing errors;"
-    title += f"\nNovaClone prunes the less abundant intBC of each pair where edit distance <= {edit_distance_cutoff};"
-    title += "\nyou can change this cutoff via `edit_distance_cutoff` in NovaClone]"
+    title += f"\nNovaClone prunes the less abundant intBC of each pair where edit distance <= {edit_distance_cutoff}."
+    title += f"\nThis amounts to {pct_intbcs_to_be_pruned}% of intBCs,"
+    title += f"\nwhich account for {pct_rows_dropped}% of rows in the intBC table(s);"
+    title += "\nyou can change this cutoff via `edit_distance_cutoff` in NovaClone.]"
     plt.title(title)
     plt.savefig(os.path.join(algorithm_qc_plots_dir, "edit_distance_distribution"), bbox_inches='tight', dpi=300)
     plt.show()
@@ -784,6 +796,8 @@ def _clone_calling_algorithm(
         co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,  # noqa
     )
     qc__after__prune_likely_sequencing_errors(
+        intbc_table_per_sample=intbc_table_per_sample,
+        pruned_intbcs=prune_likely_sequencing_errors_return.sequencing_errors_filtered,
         edit_distance_cutoff=edit_distance_cutoff,
         algorithm_qc_plots_dir=algorithm_qc_plots_dir,
         ratio=_sequencing_error_pruning_step__co_occurrence_cutoff,
