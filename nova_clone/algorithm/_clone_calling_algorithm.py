@@ -511,7 +511,7 @@ def qc_plots__before__prune_low_umi_count_intbcs(
         f"\n[e.g. if a cellBC has intBCs+UMI_counts ('AACG', 15), ('TCTG', 7) then its 'max UMI count' is 15."
         f"\nYou are running NovaClone with `min_intbc_umi_count={min_intbc_umi_count}`,"
         f"\nwhich means {pct_cellbcs_which_lose_all_intbcs}% of your cellBCs will lose ALL intBCs."
-        f"\nThis is fine for e.g. empty droplets, but if this fraction seems too high"
+        f"\nThis is fine for e.g. empty droplets, but if this percentage seems too high"
         f"\nyou might want to consider reducing `min_intbc_umi_count` in NovaClone.]"
     )
     _pre_qc.pre_qc_max_umi_count_per_cellbc_quantiles(
