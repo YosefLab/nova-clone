@@ -573,7 +573,7 @@ def qc__after__prune_likely_sequencing_errors(
     plt.xlabel("edit distance")
     plt.ylabel("frequency")
     title = "Distribution of edit distances for highly co-occuring intBCs in the intBC graph"
-    title += "\n[The left tail contains sequencing errors;"
+    title += "\n[The left tail may contain sequencing errors;"
     title += f"\nNovaClone prunes all the intBCs corresponding to the tail <= {edit_distance_cutoff};"
     title += "\nyou can change this cutoff via `edit_distance_cutoff` in NovaClone]"
     plt.title(title)
