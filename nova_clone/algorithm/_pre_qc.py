@@ -347,6 +347,7 @@ def pre_qc_edit_distance_distribution(
     fig_path: Optional[str] = None,
     max_pairs_per_cell: Optional[int] = None,
     min_intbc_umi_count: int = 0,
+    commentary: Optional[str] = None,
 ):
     """
     Plot the distribution of edit distances between intBCs in the same cell.
@@ -402,11 +403,14 @@ def pre_qc_edit_distance_distribution(
 
     # Plot barplot with logarithmic y-scale.
     plt.figure(figsize=(6, 4))
-    plt.title(
-        "Distribution of edit distances between intBCs in the same cell\n"
+    title = (
+        "Distribution of edit distances between intBCs in the same cellBC\n"
         f"min_intbc_umi_count = {min_intbc_umi_count}\n"
         "[A left mode is typical of sequencing errors.]"
     )
+    if commentary is not None:
+        title += commentary
+    plt.title(title)
     plt.bar(
         *np.unique(edit_distances, return_counts=True),
         color="blue",
