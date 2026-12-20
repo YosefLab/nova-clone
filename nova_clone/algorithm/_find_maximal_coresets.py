@@ -368,6 +368,7 @@ def find_maximal_coresets(
     coresets = find_maximum_cliques_over_all_nodes(graph)
     # Throw away singletons, since we need a k-clique with
     # k >= min_coreset_size for a coreset.
+    # (NOTE: When `recover_single_intbc_clones=True`, the `min_coreset_size` is 1, so this step is a no-op)
     coresets = [coreset for coreset in coresets if len(coreset) >= min_coreset_size]
 
     maximal_coresets = merge_coresets(
