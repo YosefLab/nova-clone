@@ -597,6 +597,7 @@ def qc__after__prune_low_cellbc_count_intbcs(
 def qc__after__prune_likely_sequencing_errors(
     edit_distance_cutoff: int,
     edit_distances: List[float],
+    ratio: float,
     algorithm_qc_plots_dir: Optional[str] = None,
 ):
     if algorithm_qc_plots_dir is None:
@@ -613,8 +614,10 @@ def qc__after__prune_likely_sequencing_errors(
     plt.xlabel("edit distance")
     plt.ylabel("frequency")
     title = "Distribution of edit distances for highly co-occuring intBCs in the intBC graph"
+    title += f"\n[Two intBCs i and j are 'highly co-occuring' if:"
+    title += f"\ncounts(i, j) / min(counts(i), counts(j)) >= {ratio}]"
     title += "\n[The left tail may contain sequencing errors;"
-    title += f"\nNovaClone prunes all the intBCs corresponding to the tail <= {edit_distance_cutoff};"
+    title += f"\nNovaClone prunes the less abundant intBC of each pair where edit distance <= {edit_distance_cutoff};"
     title += "\nyou can change this cutoff via `edit_distance_cutoff` in NovaClone]"
     plt.title(title)
     plt.savefig(os.path.join(algorithm_qc_plots_dir, "edit_distance_distribution"), bbox_inches='tight', dpi=300)
@@ -783,6 +786,7 @@ def _clone_calling_algorithm(
     qc__after__prune_likely_sequencing_errors(
         edit_distance_cutoff=edit_distance_cutoff,
         algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+        ratio=_sequencing_error_pruning_step__co_occurrence_cutoff,
         edit_distances=prune_likely_sequencing_errors_return.edit_distances,
     )
     intbc_graph = prune_likely_sequencing_errors_return.intbc_graph
