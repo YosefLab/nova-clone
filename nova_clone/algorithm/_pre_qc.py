@@ -136,9 +136,7 @@ def pre_qc_intbc_frequencies(
         # Labels and title
         plt.xlabel("IntBC")
         plt.ylabel("Fraction of cellBCs containing this intBC")
-        title = f"Top {num_intbcs_to_plot} intBCs by Frequency"
-        if min_intbc_umi_count != -1:
-            title += "\nUMI threshold: {min_intbc_umi_count}"
+        title = f"Top {num_intbcs_to_plot} intBCs by Frequency\nUMI threshold: {min_intbc_umi_count}"
         plt.title(title)
         if fig_path is not None:
             plt.savefig(fig_path + "__top_intBCs", bbox_inches='tight', dpi=300)
@@ -156,11 +154,9 @@ def pre_qc_intbc_frequencies(
         plt.xscale("log")
         plt.xlabel("IntBC frequency")
         plt.ylabel("Number of intBCs with this frequency")
-        title = "Histogram of intBC frequency"
+        title = f"Histogram of intBC frequency\nUMI threshold: {min_intbc_umi_count}"
         if commentary is not None:
             title += commentary
-        if min_intbc_umi_count != -1:
-            title += f"\nUMI threshold: {min_intbc_umi_count}"
         plt.title(title)
         if fig_path is not None:
             plt.savefig(fig_path + "__distribution", bbox_inches='tight', dpi=300)

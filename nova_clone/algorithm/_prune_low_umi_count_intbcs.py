@@ -35,7 +35,6 @@ def prune_low_umi_count_intbcs(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     min_intbc_umi_count: int,
     validate: bool = True,
-    algorithm_qc_plots_dir: Optional[str] = None,
 ) -> PruneLowUMICountIntBCsReturnType:
     """
     Prunes away all intBCs with low UMI counts.
@@ -49,23 +48,6 @@ def prune_low_umi_count_intbcs(
     logger.info("Going to prune_low_umi_count_intbcs ...")
     if validate:
         validate_intbc_table_per_sample(intbc_table_per_sample)
-    if algorithm_qc_plots_dir is not None:
-        _pre_qc.pre_qc_max_umi_count_per_cellbc_quantiles(
-            intbc_table_per_sample=intbc_table_per_sample,
-            show_plot=True,
-            fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_max_umi_count_per_cellbc_quantiles"),
-        )
-        _pre_qc.pre_qc_umi_distribution(
-            intbc_table_per_sample=intbc_table_per_sample,
-            show_plot=True,
-            fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_umi_distribution")
-        )
-        _pre_qc.pre_qc_intbcs_per_cellbc(
-            intbc_table_per_sample=intbc_table_per_sample,
-            min_intbc_umi_count=min_intbc_umi_count,
-            show_plot=True,
-            fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_intbcs_per_cellbc"),
-        )
 
     new_intbc_table_per_sample = {}
     for sample_name, intbc_table in intbc_table_per_sample.items():
