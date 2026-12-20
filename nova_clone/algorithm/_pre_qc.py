@@ -50,7 +50,7 @@ def pre_qc_intbcs_per_cellbc(
     )
 
     plt.title(
-        f"Number of distinct intBCs per cellBC\nUMI threshold: {min_intbc_umi_count}\n[The larger the number of intBCs, the better]\n[A left peak is typical (and expected) from e.g. empty droplets]"
+        f"Number of distinct intBCs per cellBC\nUMI threshold: {min_intbc_umi_count}\n[The larger the number of intBCs, the better.]\n[A left peak is typical (and expected) from e.g. empty droplets.]"
     )
     plt.xlabel("Number of intBCs")
     plt.ylabel("Number of cellBCs")
@@ -295,7 +295,7 @@ def pre_qc_umi_distribution(
     plt.bar(
         x_values, heights, width=0.4, align="center", color="blue", edgecolor="blue"
     )
-    title = f"Histogram of number of UMIs per intBC\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
+    title = f"Histogram of number of UMIs per intBC\n[The larger the number of UMIs, the better.]\n[A left peak is typical of sequencing errors and background RNA.]"
     if commentary is not None:
         title += commentary
     plt.title(title)

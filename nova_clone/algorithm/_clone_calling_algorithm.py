@@ -508,10 +508,10 @@ def qc_plots__before__prune_low_umi_count_intbcs(
         100.0 * (max_umi_count_per_cellbc < min_intbc_umi_count).mean(), 1
     )
     commentary = (
-        f"\n[e.g. if a cellBC has intBCs+UMI_counts ('AACG', 15), ('TCTG', 7) then its 'max UMI count' is 15."
-        f"\nYou are running NovaClone with `min_intbc_umi_count={min_intbc_umi_count}`,"
+        f"\n[e.g. if a cellBC has intBCs+UMI_counts ('AACG', 15), ('TCTG', 7) then its 'max UMI count' is 15.]"
+        f"\n[You are running NovaClone with `min_intbc_umi_count={min_intbc_umi_count}`,"
         f"\nwhich means {pct_cellbcs_which_lose_all_intbcs}% of your cellBCs will lose ALL intBCs."
-        f"\nThis is fine for e.g. empty droplets, but if this percentage seems too high"
+        f"\nThis is expected for e.g. empty droplets, but if this percentage seems too high"
         f"\nyou might want to consider reducing `min_intbc_umi_count` in NovaClone.]"
     )
     _pre_qc.pre_qc_max_umi_count_per_cellbc_quantiles(
@@ -527,9 +527,8 @@ def qc_plots__before__prune_low_umi_count_intbcs(
     pct_rows_dropped = round(100.0 * (umi_counts < min_intbc_umi_count).mean(), 1)
     commentary = (
         f"\n[NovaClone will remove all intBCs with fewer than {min_intbc_umi_count} UMIs "
-        f"\n(`min_intbc_umi_count={min_intbc_umi_count}`)."
-        f"\nThis means {pct_rows_dropped}% of rows in the intBC table(s) will be dropped."
-        f"\nThis is effective at removing background RNA and (some) sequencing errors.]"
+        f"\n(since you provided `min_intbc_umi_count={min_intbc_umi_count}`)."
+        f"\nThus {pct_rows_dropped}% of rows in the intBC table(s) will be dropped.]"
     )
     _pre_qc.pre_qc_umi_distribution(
         intbc_table_per_sample=intbc_table_per_sample,
@@ -561,7 +560,7 @@ def qc__before__prune_low_cellbc_count_intbcs(
     pct_rows_dropped = round(
         100.0 * cellbc_count_per_intbc[is_pruned].sum() / max(cellbc_count_per_intbc.sum(), 1), 1
     )
-    commentary = "\n[A left mode is characteristic of rare intBCs and sequencing errors]"
+    commentary = "\n[A left mode is characteristic of rare intBCs and sequencing errors.]"
     commentary += f"\n[NovaClone will proceed to prune intBCs seen in less than {min_intbc_cellbc_count} cellBCs."
     commentary += f"\nThis amounts to {pct_intbcs_to_be_pruned}% of intBCs,"
     commentary += f"\nwhich account for {pct_rows_dropped}% of rows in the intBC table(s).]"
@@ -582,8 +581,8 @@ def qc__after__prune_low_cellbc_count_intbcs(
 ):
     if algorithm_qc_plots_dir is None:
         return
-    commentary = f"\n[Distribution after pruning intBCs seen in less than {min_intbc_cellbc_count} cellBCs]"
-    commentary += f"\n[Sequencing errors may remain; they will be pruned in a later step]"
+    commentary = f"\n[Distribution after pruning intBCs seen in less than {min_intbc_cellbc_count} cellBCs.]"
+    commentary += f"\n[Sequencing errors may remain; they will be pruned in a later step.]"
     _pre_qc.pre_qc_intbc_frequencies(
         intbc_table_per_sample=intbc_table_per_sample,
         min_intbc_umi_count=min_intbc_umi_count,
@@ -684,6 +683,7 @@ def qc__after__prune_likely_homoplastic_intbcs(
             "\nsingle intBC clones, please run NovaClone with `recover_single_intbc_clones=True`;"
             "\nhowever, NovaClone will be more suceptible to over-merging clones"
             "\n(this favors recall over precision for clone recovery).]"
+            "\n[The p_max distribution is highly skewed, so NovaClone is robust to the 0.5 cutoff.]"
         )
     plt.title(title)
     plt.savefig(os.path.join(algorithm_qc_plots_dir, "p_max_distribution"), bbox_inches='tight', dpi=300)
@@ -719,6 +719,7 @@ def qc__before__keep_reliable_edges(
         "\nrather than to the two intBCs being integrations of the same clone."
         f"\nNovaClone will drop all edges with ratio < {ratio_cutoff} (red line)."
         f"\nThis amounts to {pct_edges_dropped}% of the {len(ratios)} edges.]"
+        "\n[The ratio distribution is highly skewed, so NovaClone is robust to the 0.5 cutoff.]"
     )
     plt.savefig(os.path.join(algorithm_qc_plots_dir, "edge_ratio_distribution"), bbox_inches='tight', dpi=300)
     plt.show()
