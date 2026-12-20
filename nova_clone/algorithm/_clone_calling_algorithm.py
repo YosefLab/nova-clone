@@ -587,6 +587,7 @@ def _clone_calling_algorithm(
         intbc_table_per_sample=intbc_table_per_sample,
         min_intbc_cellbc_count=min_intbc_cellbc_count,
         validate=False,
+        pre_qc_plots_dir=pre_qc_plots_dir,
     ).intbc_table_per_sample
 
     # Build the intBC graph.

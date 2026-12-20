@@ -3,12 +3,13 @@ This module implements filtering of intBCs based on cellBC counts.
 
 The main function exposed by this module is `prune_low_cellbc_count_intbcs`.
 """
-
+import os
 import time
 
 from ._types import *
 
 from ._logging import logger
+from . import _pre_qc
 
 
 class PruneLowCellBCCountIntBCsReturnType(NamedTuple):
@@ -33,6 +34,7 @@ def prune_low_cellbc_count_intbcs(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     min_intbc_cellbc_count: int,
     validate: bool = True,
+    pre_qc_plots_dir: Optional[str] = None,
 ) -> PruneLowCellBCCountIntBCsReturnType:
     """
     Prunes away all intBCs appearing in to few cellBCs.
@@ -45,6 +47,14 @@ def prune_low_cellbc_count_intbcs(
     logger.info(f"Going to prune_low_cellbc_count_intbcs ...")
     if validate:
         validate_intbc_table_per_sample(intbc_table_per_sample)
+
+    if pre_qc_plots_dir is not None:
+        _pre_qc.pre_qc_intbc_frequencies(
+            intbc_table_per_sample=intbc_table_per_sample,
+            min_intbc_umi_count=-1,  # (Filtering has already happened upstream)
+            show_plot=True,
+            fig_path=os.path.join(pre_qc_plots_dir, "pre_qc_intbc_frequencies"),
+        )
 
     all_intbc_tables_concatenated = pd.concat(intbc_table_per_sample.values())
     cellbc_counts = all_intbc_tables_concatenated.groupby("intBC").size()

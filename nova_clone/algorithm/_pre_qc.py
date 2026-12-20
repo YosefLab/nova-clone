@@ -132,11 +132,26 @@ def pre_qc_intbc_frequencies(
     # Labels and title
     plt.xlabel("IntBC")
     plt.ylabel("Fraction of cellBCs containing this intBC")
-    plt.title(
-        f"Top {num_intbcs_to_plot} intBCs by Frequency\nUMI threshold: {min_intbc_umi_count}"
-    )
+    title = f"Top {num_intbcs_to_plot} intBCs by Frequency"
+    if min_intbc_umi_count != -1:
+        title += "\nUMI threshold: {min_intbc_umi_count}"
+    plt.title(title)
     if fig_path is not None:
-        plt.savefig(fig_path, bbox_inches='tight', dpi=300)
+        plt.savefig(fig_path + "__top_intBCs", bbox_inches='tight', dpi=300)
+    if show_plot:
+        plt.show()
+    plt.close()
+
+    # Plot frequency distribution (left tail is typical of sequencing errors)
+    plt.hist(num_cellbcs * np.array(list(res.values())))
+    plt.xlabel("IntBC frequency")
+    plt.ylabel("Number of intBCs with this frequency")
+    title = "Histogram of intBC frequency"
+    if min_intbc_umi_count != -1:
+        title += f"\nUMI threshold: {min_intbc_umi_count}"
+    plt.title(title)
+    if fig_path is not None:
+        plt.savefig(fig_path + "__distribution", bbox_inches='tight', dpi=300)
     if show_plot:
         plt.show()
     plt.close()
