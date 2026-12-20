@@ -262,7 +262,7 @@ def clone_calling_algorithm(
     # Single-intBC clone recovery
     recover_single_intbc_clones: bool = False,
     verbose: bool = True,
-    # pre-QC plots for detecting issues with algorithm parameters
+    # algorithm QC plots for detecting issues with algorithm parameters
     algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
@@ -507,7 +507,7 @@ def _clone_calling_algorithm(
     recursive_min_cells_assigned: int = 10,
     # Single-intBC clone recovery
     recover_single_intbc_clones: bool = False,
-    # pre-QC plots for detecting issues with algorithm parameters
+    # algorithm QC plots for detecting issues with algorithm parameters
     algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
