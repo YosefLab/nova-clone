@@ -517,18 +517,36 @@ def qc_plots__before__prune_low_umi_count_intbcs(
 
 def qc__before__prune_low_cellbc_count_intbcs(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    min_intbc_umi_count: int,
+    algorithm_qc_plots_dir: Optional[str] = None,
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    commentary = "\n[A left mode is characteristic of rare intBCs and sequencing errors]"
+    _pre_qc.pre_qc_intbc_frequencies(
+        intbc_table_per_sample=intbc_table_per_sample,
+        min_intbc_umi_count=min_intbc_umi_count,
+        show_plot=True,
+        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_intbc_frequencies"),
+        commentary=commentary,
+    )
+
+
+def qc__after__prune_low_cellbc_count_intbcs(
+    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    min_intbc_umi_count: int,
     min_intbc_cellbc_count: int,
     algorithm_qc_plots_dir: Optional[str] = None,
 ):
     if algorithm_qc_plots_dir is None:
         return
-    commentary = "\n[A left mode is characteristic of sequencing errors]"
-    commentary += "\n[Sequencing errors will be identified and pruned in a later step]"
+    commentary = f"\n[Distribution after pruning intBCs seen in less than {min_intbc_cellbc_count} cellBCs]"
+    commentary += f"\n[Sequencing errors may remain; they will be pruned in a later step]"
     _pre_qc.pre_qc_intbc_frequencies(
         intbc_table_per_sample=intbc_table_per_sample,
-        min_intbc_umi_count=min_intbc_cellbc_count,
+        min_intbc_umi_count=min_intbc_umi_count,
         show_plot=True,
-        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_intbc_frequencies"),
+        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_intbc_frequencies__after__prune_low_cellbc_count_intbcs"),
         commentary=commentary,
     )
 
@@ -633,7 +651,7 @@ def _clone_calling_algorithm(
     # Filter intBCs based on `min_intbc_cellbc_count`
     qc__before__prune_low_cellbc_count_intbcs(
         intbc_table_per_sample=intbc_table_per_sample,
-        min_intbc_cellbc_count=min_intbc_cellbc_count,
+        min_intbc_umi_count=min_intbc_umi_count,
         algorithm_qc_plots_dir=algorithm_qc_plots_dir,
     )
     intbc_table_per_sample = prune_low_cellbc_count_intbcs(
@@ -641,6 +659,12 @@ def _clone_calling_algorithm(
         min_intbc_cellbc_count=min_intbc_cellbc_count,
         validate=False,
     ).intbc_table_per_sample
+    qc__after__prune_low_cellbc_count_intbcs(
+        intbc_table_per_sample=intbc_table_per_sample,
+        min_intbc_umi_count=min_intbc_umi_count,
+        min_intbc_cellbc_count=min_intbc_cellbc_count,
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+    )
 
     # Build the intBC graph.
     intbc_graph = build_intbc_graph(
