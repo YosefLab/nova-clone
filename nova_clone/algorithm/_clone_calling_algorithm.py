@@ -691,6 +691,40 @@ def qc__after__prune_likely_homoplastic_intbcs(
     plt.close()
 
 
+def qc__before__keep_reliable_edges(
+    intbc_graph: GraphType,
+    ratio_cutoff: float,
+    algorithm_qc_plots_dir: Optional[str] = None,
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    edge_counts, intbc_counts = intbc_graph
+    ratios = [
+        co_counts / min(intbc_counts[intbc], intbc_counts[neighbor])
+        for intbc, neighbors in edge_counts.items()
+        for neighbor, co_counts in neighbors.items()
+        if intbc < neighbor
+    ]
+    pct_edges_dropped = round(
+        100.0 * sum(ratio < ratio_cutoff for ratio in ratios) / max(len(ratios), 1), 1
+    )
+    plt.hist(ratios, bins=np.linspace(0, 1, 51), edgecolor="black")
+    plt.axvline(ratio_cutoff, color="red", linestyle="--")
+    plt.xlabel("ratio")
+    plt.ylabel("Number of edges with this ratio")
+    plt.title(
+        "Distribution of edge ratios in the intBC graph"
+        "\n(ratio(intBC i, intBC j) = counts(intBC i, intBC j) / min(counts(intBC i), counts(intBC j)))"
+        "\n[Edges with a low ratio are likely due to noise (e.g. multiplets)"
+        "\nrather than to the two intBCs being integrations of the same clone."
+        f"\nNovaClone will drop all edges with ratio < {ratio_cutoff} (red line)."
+        f"\nThis amounts to {pct_edges_dropped}% of the {len(ratios)} edges.]"
+    )
+    plt.savefig(os.path.join(algorithm_qc_plots_dir, "edge_ratio_distribution"), bbox_inches='tight', dpi=300)
+    plt.show()
+    plt.close()
+
+
 
 def _clone_calling_algorithm(
     ##### Public parameters (defaults should work well on most datasets) #####
@@ -864,6 +898,11 @@ def _clone_calling_algorithm(
     intbc_graph = prune_likely_homoplastic_intbcs__res_dict.intbc_graph
 
     # Keep reliable edges only
+    qc__before__keep_reliable_edges(
+        intbc_graph=intbc_graph,
+        ratio_cutoff=_reliable_edges_step__ratio_cutoff,
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+    )
     intbc_graph = keep_reliable_edges(
         intbc_graph=intbc_graph,
         ratio_cutoff=_reliable_edges_step__ratio_cutoff,
