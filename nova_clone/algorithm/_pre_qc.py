@@ -288,10 +288,10 @@ def pre_qc_umi_distribution(
         x_values, heights, width=0.4, align="center", color="blue", edgecolor="blue"
     )
     plt.title(
-        f"Number of UMIs per intBC\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
+        f"Histogram of number of UMIs per intBC\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
     )
     plt.xlabel("Number of UMIs")
-    plt.ylabel("Number of intBCs")
+    plt.ylabel("Number of intBCs with these many UMIs")
 
     if fig_path is not None:
         plt.savefig(fig_path, bbox_inches='tight', dpi=300)

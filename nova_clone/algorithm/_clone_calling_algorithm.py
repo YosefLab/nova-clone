@@ -523,6 +523,7 @@ def qc__before__prune_low_cellbc_count_intbcs(
     if algorithm_qc_plots_dir is None:
         return
     commentary = "\n[A left mode is characteristic of rare intBCs and sequencing errors]"
+    commentary += f"\n[NovaClone will proceed to prune intBCs with frequency less than {min_intbc_umi_count}]"
     _pre_qc.pre_qc_intbc_frequencies(
         intbc_table_per_sample=intbc_table_per_sample,
         min_intbc_umi_count=min_intbc_umi_count,
