@@ -638,7 +638,12 @@ def qc__after__prune_likely_sequencing_errors(
 
 
 def qc__after__prune_likely_homoplastic_intbcs(
+    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    intbcs_before_pruning: Set[IntBCType],
+    pruned_intbcs: List[IntBCType],
+    p_max_cutoff: float,
     p_max_list: List[float],
+    recover_single_intbc_clones: bool,
     algorithm_qc_plots_dir: Optional[str],
 ):
     if algorithm_qc_plots_dir is None:
@@ -647,17 +652,40 @@ def qc__after__prune_likely_homoplastic_intbcs(
     plt.hist(p_max_list)
     plt.xlabel("p_max value")
     plt.ylabel("Number of intBCs with this value of p_max")
-    plt.title(
+    title = (
         "p_max distribution"
         "\n(p_max(intBC i) = max_j counts(intBC i, intBC j) / counts(intBC i))"
         "\n[Reliable intBCs have a p_max close to 1."
-        "\nNovaClone will prune all intBCs with p_max < 0.5."
-        "\nThis prunes (some) homoplastic intBCs and background RNA contaminants."
-        "\nSingle intBC clones are, in particular, also removed. If you wish to retain"
-        "\nsingle intBC clones, please run NovaClone with `recover_single_intbc_clones=True`;"
-        "\nhowever, NovaClone will be more suceptible to over-merging clones"
-        "\n(this favors recall over precision for clone recovery).]"
     )
+    if recover_single_intbc_clones:
+        title += (
+            "\nSince NovaClone is running with `recover_single_intbc_clones=True`,"
+            "\nthis pruning step is skipped and no intBCs are pruned here."
+            "\nLow p_max intBCs (e.g. homoplastic intBCs and background RNA contaminants)"
+            "\nare thus retained, so NovaClone will be more suceptible to over-merging clones"
+            "\n(this favors recall over precision for clone recovery).]"
+        )
+    else:
+        intbc_column = pd.concat(
+            [intbc_table["intBC"] for intbc_table in intbc_table_per_sample.values()]
+        )
+        intbc_column = intbc_column[intbc_column.isin(intbcs_before_pruning)]
+        is_pruned = intbc_column.isin(set(pruned_intbcs))
+        pct_intbcs_to_be_pruned = round(
+            100.0 * intbc_column[is_pruned].nunique() / max(intbc_column.nunique(), 1), 1
+        )
+        pct_rows_dropped = round(100.0 * is_pruned.sum() / max(len(is_pruned), 1), 1)
+        title += (
+            f"\nNovaClone will prune all intBCs with p_max < {p_max_cutoff}."
+            f"\nThis amounts to {pct_intbcs_to_be_pruned}% of intBCs,"
+            f"\nwhich account for {pct_rows_dropped}% of rows in the intBC table(s)."
+            "\nThis prunes (some) homoplastic intBCs and background RNA contaminants."
+            "\nSingle intBC clones are, in particular, also removed. If you wish to retain"
+            "\nsingle intBC clones, please run NovaClone with `recover_single_intbc_clones=True`;"
+            "\nhowever, NovaClone will be more suceptible to over-merging clones"
+            "\n(this favors recall over precision for clone recovery).]"
+        )
+    plt.title(title)
     plt.savefig(os.path.join(algorithm_qc_plots_dir, "p_max_distribution"), bbox_inches='tight', dpi=300)
     plt.show()
     plt.close()
@@ -814,11 +842,16 @@ def _clone_calling_algorithm(
         intbc_graph=intbc_graph,
         p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
     )
-    intbc_graph = prune_likely_homoplastic_intbcs__res_dict.intbc_graph
     qc__after__prune_likely_homoplastic_intbcs(
+        intbc_table_per_sample=intbc_table_per_sample,
+        intbcs_before_pruning=set(intbc_graph[1]),
+        pruned_intbcs=prune_likely_homoplastic_intbcs__res_dict.homoplastic_intbcs_filtered,
+        p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
         p_max_list=prune_likely_homoplastic_intbcs__res_dict.p_max_list,
+        recover_single_intbc_clones=recover_single_intbc_clones,
         algorithm_qc_plots_dir=algorithm_qc_plots_dir,
     )
+    intbc_graph = prune_likely_homoplastic_intbcs__res_dict.intbc_graph
 
     # Keep reliable edges only
     intbc_graph = keep_reliable_edges(
