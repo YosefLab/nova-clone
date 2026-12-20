@@ -84,6 +84,9 @@ def pre_qc_intbc_frequencies(
     num_intbcs_to_plot: int = 10,
     show_plot: bool = True,
     fig_path: Optional[str] = None,
+    commentary: Optional[str] = None,
+    plot_top_intbcs: bool = True,  # Toggles the first plot
+    plot_intbcs_frequency_distribution: bool = True,  # Toggles the second plot
 ) -> Dict[IntBCType, int]:
     """
     Plot the frequency of each intBC.
@@ -123,38 +126,47 @@ def pre_qc_intbc_frequencies(
     x_values = list(top_10.keys())
     heights = list(top_10.values())
 
-    # Plot bar chart
-    plt.bar(x_values, heights, color="blue", edgecolor="black")
+    if plot_top_intbcs:
+        # Plot bar chart
+        plt.bar(x_values, heights, color="blue", edgecolor="black")
 
-    # Rotate x-axis labels for better readability
-    plt.xticks(rotation=45, ha="right")
+        # Rotate x-axis labels for better readability
+        plt.xticks(rotation=45, ha="right")
 
-    # Labels and title
-    plt.xlabel("IntBC")
-    plt.ylabel("Fraction of cellBCs containing this intBC")
-    title = f"Top {num_intbcs_to_plot} intBCs by Frequency"
-    if min_intbc_umi_count != -1:
-        title += "\nUMI threshold: {min_intbc_umi_count}"
-    plt.title(title)
-    if fig_path is not None:
-        plt.savefig(fig_path + "__top_intBCs", bbox_inches='tight', dpi=300)
-    if show_plot:
-        plt.show()
-    plt.close()
+        # Labels and title
+        plt.xlabel("IntBC")
+        plt.ylabel("Fraction of cellBCs containing this intBC")
+        title = f"Top {num_intbcs_to_plot} intBCs by Frequency"
+        if min_intbc_umi_count != -1:
+            title += "\nUMI threshold: {min_intbc_umi_count}"
+        plt.title(title)
+        if fig_path is not None:
+            plt.savefig(fig_path + "__top_intBCs", bbox_inches='tight', dpi=300)
+        if show_plot:
+            plt.show()
+        plt.close()
 
     # Plot frequency distribution (left tail is typical of sequencing errors)
-    plt.hist(num_cellbcs * np.array(list(res.values())))
-    plt.xlabel("IntBC frequency")
-    plt.ylabel("Number of intBCs with this frequency")
-    title = "Histogram of intBC frequency"
-    if min_intbc_umi_count != -1:
-        title += f"\nUMI threshold: {min_intbc_umi_count}"
-    plt.title(title)
-    if fig_path is not None:
-        plt.savefig(fig_path + "__distribution", bbox_inches='tight', dpi=300)
-    if show_plot:
-        plt.show()
-    plt.close()
+    if plot_intbcs_frequency_distribution:
+        intbc_counts = num_cellbcs * np.array(list(res.values()))
+        if len(intbc_counts) > 0:
+            # Counts are >= 1, so log-spaced bins starting at 1 are well-defined.
+            bins = np.logspace(0, np.log10(intbc_counts.max() + 1), 50)
+            plt.hist(intbc_counts, bins=bins)
+        plt.xscale("log")
+        plt.xlabel("IntBC frequency")
+        plt.ylabel("Number of intBCs with this frequency")
+        title = "Histogram of intBC frequency"
+        if commentary is not None:
+            title += commentary
+        if min_intbc_umi_count != -1:
+            title += f"\nUMI threshold: {min_intbc_umi_count}"
+        plt.title(title)
+        if fig_path is not None:
+            plt.savefig(fig_path + "__distribution", bbox_inches='tight', dpi=300)
+        if show_plot:
+            plt.show()
+        plt.close()
 
     return res
 
