@@ -23,12 +23,14 @@ class PruneLikelyHomoplasticIntBCsReturnType(NamedTuple):
             homoplastic.
         percent_homoplastic_intbcs_found: Percent of intBCs filtered this way.
         total_time: Total time taken.
+        p_max_list: All values of p_max
     """
 
     intbc_graph: GraphType
     homoplastic_intbcs_filtered: List[IntBCType]
     percent_homoplastic_intbcs_found: float
     total_time: float
+    p_max_list: List[float]
 
 
 def prune_likely_homoplastic_intbcs(
@@ -50,6 +52,7 @@ def prune_likely_homoplastic_intbcs(
     st = time.time()
     logger.info("Going to prune_likely_homoplastic_intbcs ...")
     intbcs_to_prune = []
+    p_max_list = []
     edge_counts, intbc_counts = intbc_graph
     for intbc, counts in intbc_counts.items():
         # Decide if prune this intbc.
@@ -57,6 +60,7 @@ def prune_likely_homoplastic_intbcs(
             [co_counts / counts for neighbor, co_counts in edge_counts[intbc].items()]
             + [0.0]  # In case it is an isolated intBC.
         )
+        p_max_list.append(p_max)
         if p_max < p_max_cutoff:
             intbcs_to_prune.append(intbc)
     pruned_graph = prune_nodes_from_graph(
@@ -72,6 +76,7 @@ def prune_likely_homoplastic_intbcs(
         homoplastic_intbcs_filtered=intbcs_to_prune,
         percent_homoplastic_intbcs_found=percent_homoplastic_intbcs_found,
         total_time=total_time,
+        p_max_list=p_max_list,
     )
     edge_counts, node_counts = pruned_graph
     num_nodes = len(node_counts)

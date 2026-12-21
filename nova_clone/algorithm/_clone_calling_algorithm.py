@@ -4,11 +4,13 @@ Module for the clone calling algorithm.
 The main function exposed by this module is the `clone_calling_algorithm`.
 """
 
+import os
 import time
 from collections import defaultdict
 from copy import deepcopy
 from typing import Any, Callable, Dict, List, Optional
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -30,6 +32,7 @@ from ._prune_low_cellbc_count_intbcs import prune_low_cellbc_count_intbcs
 from ._prune_low_umi_count_intbcs import prune_low_umi_count_intbcs
 from ._types import *
 from ._utils import _cell_intbc_sets_from_intbc_tables
+from . import _pre_qc
 
 from ._logging import logger, logging_verbosity
 
@@ -359,6 +362,12 @@ def clone_calling_algorithm(
             cells whose de-novo intBC set equals the signature intBC, and the
             clone intBC set is restricted to that signature.
         verbose: If False, silence all algorithm logging output for this call.
+            When `verbose=True`, algorithm-specific QC plots (e.g. showing the edit
+            distance distribution between intBCs) will be plotted at the directory
+            `algorithm_qc_plots_dir`. These can aid in identifying issues with the
+            parameter settings of NovaClone. E.g. we will plot the
+            edit distance distribution -- our recommendation is to set the
+            edit_distance_cutoff to exclude the left mode of the distribution.
         _sequencing_error_pruning_step__co_occurrence_cutoff: This establishes
             how frequently intBC `x` needs to co-occur with intBC `y` having a
             similar sequence (as determined by the edit_distance_cutoff above)
@@ -468,6 +477,7 @@ def clone_calling_algorithm(
             recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
             recursive_min_cells_assigned=recursive_min_cells_assigned,
             recover_single_intbc_clones=recover_single_intbc_clones,
+            algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
             _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,
             _homoplastic_pruning_step__p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
             _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,
@@ -479,6 +489,242 @@ def clone_calling_algorithm(
             _final_cell_assignment_step__min_overlap_for_assigning_cellbc=_final_cell_assignment_step__min_overlap_for_assigning_cellbc,
             _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set=_call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set,
         )
+
+
+def qc_plots__before__prune_low_umi_count_intbcs(
+    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    min_intbc_umi_count: int,
+    algorithm_qc_plots_dir: Optional[str] = None,
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    max_umi_count_per_cellbc = pd.concat(
+        [
+            intbc_table.groupby("cellBC")["UMI_count"].max()
+            for intbc_table in intbc_table_per_sample.values()
+        ]
+    )
+    pct_cellbcs_which_lose_all_intbcs = round(
+        100.0 * (max_umi_count_per_cellbc < min_intbc_umi_count).mean(), 1
+    )
+    commentary = (
+        f"\n[e.g. if a cellBC has intBCs+UMI_counts ('AACG', 15), ('TCTG', 7) then its 'max UMI count' is 15.]"
+        f"\n[You are running NovaClone with `min_intbc_umi_count={min_intbc_umi_count}`,"
+        f"\nwhich means {pct_cellbcs_which_lose_all_intbcs}% of your cellBCs will lose ALL intBCs."
+        f"\nThis is expected for e.g. empty droplets, but if this percentage seems too high"
+        f"\nyou might want to consider reducing `min_intbc_umi_count` in NovaClone.]"
+    )
+    _pre_qc.pre_qc_max_umi_count_per_cellbc_quantiles(
+        intbc_table_per_sample=intbc_table_per_sample,
+        show_plot=True,
+        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_max_umi_count_per_cellbc_quantiles"),
+        commentary=commentary,
+    )
+
+    umi_counts = pd.concat(
+        [intbc_table["UMI_count"] for intbc_table in intbc_table_per_sample.values()]
+    )
+    pct_rows_dropped = round(100.0 * (umi_counts < min_intbc_umi_count).mean(), 1)
+    commentary = (
+        f"\n[NovaClone will remove all intBCs with fewer than {min_intbc_umi_count} UMIs "
+        f"\n(since you provided `min_intbc_umi_count={min_intbc_umi_count}`)."
+        f"\nThus {pct_rows_dropped}% of rows in the intBC table(s) will be dropped.]"
+    )
+    _pre_qc.pre_qc_umi_distribution(
+        intbc_table_per_sample=intbc_table_per_sample,
+        show_plot=True,
+        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_umi_distribution"),
+        commentary=commentary,
+    )
+    _pre_qc.pre_qc_intbcs_per_cellbc(
+        intbc_table_per_sample=intbc_table_per_sample,
+        min_intbc_umi_count=min_intbc_umi_count,
+        show_plot=True,
+        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_intbcs_per_cellbc"),
+    )
+
+
+def qc__before__prune_low_cellbc_count_intbcs(
+    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    min_intbc_umi_count: int,
+    min_intbc_cellbc_count: int,
+    algorithm_qc_plots_dir: Optional[str] = None,
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    cellbc_count_per_intbc = pd.concat(intbc_table_per_sample.values()).groupby("intBC").size()
+    is_pruned = cellbc_count_per_intbc < min_intbc_cellbc_count
+    pct_intbcs_to_be_pruned = round(
+        100.0 * is_pruned.sum() / max(len(is_pruned), 1), 1
+    )
+    pct_rows_dropped = round(
+        100.0 * cellbc_count_per_intbc[is_pruned].sum() / max(cellbc_count_per_intbc.sum(), 1), 1
+    )
+    commentary = "\n[A left mode is characteristic of rare intBCs and sequencing errors.]"
+    commentary += f"\n[NovaClone will proceed to prune intBCs seen in less than {min_intbc_cellbc_count} cellBCs."
+    commentary += f"\nThis amounts to {pct_intbcs_to_be_pruned}% of intBCs,"
+    commentary += f"\nwhich account for {pct_rows_dropped}% of rows in the intBC table(s).]"
+    _pre_qc.pre_qc_intbc_frequencies(
+        intbc_table_per_sample=intbc_table_per_sample,
+        min_intbc_umi_count=min_intbc_umi_count,
+        show_plot=True,
+        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_intbc_frequencies__before__prune_low_cellbc_count_intbcs"),
+        commentary=commentary,
+    )
+
+
+def qc__after__prune_low_cellbc_count_intbcs(
+    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    min_intbc_umi_count: int,
+    min_intbc_cellbc_count: int,
+    algorithm_qc_plots_dir: Optional[str] = None,
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    commentary = f"\n[Distribution after pruning intBCs seen in less than {min_intbc_cellbc_count} cellBCs.]"
+    commentary += f"\n[Sequencing errors may remain; they will be pruned in a later step.]"
+    _pre_qc.pre_qc_intbc_frequencies(
+        intbc_table_per_sample=intbc_table_per_sample,
+        min_intbc_umi_count=min_intbc_umi_count,
+        show_plot=True,
+        fig_path=os.path.join(algorithm_qc_plots_dir, "pre_qc_intbc_frequencies__after__prune_low_cellbc_count_intbcs"),
+        commentary=commentary,
+        plot_top_intbcs=False,
+    )
+
+
+def qc__after__prune_likely_sequencing_errors(
+    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    pruned_intbcs: List[IntBCType],
+    edit_distance_cutoff: int,
+    edit_distances: List[float],
+    ratio: float,
+    algorithm_qc_plots_dir: Optional[str] = None,
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    # We simply plot the distribution of edit distances
+    if len(edit_distances) > 0:
+        max_edit_distance = int(max(edit_distances))
+        plt.hist(
+            edit_distances,
+            bins=np.arange(0.5, max_edit_distance + 1.5),
+            edgecolor="black",
+        )
+        plt.xticks(range(1, max_edit_distance + 1))
+    plt.xlabel("edit distance")
+    plt.ylabel("frequency")
+    intbc_column = pd.concat(
+        [intbc_table["intBC"] for intbc_table in intbc_table_per_sample.values()]
+    )
+    is_pruned = intbc_column.isin(set(pruned_intbcs))
+    pct_intbcs_to_be_pruned = round(
+        100.0 * intbc_column[is_pruned].nunique() / max(intbc_column.nunique(), 1), 1
+    )
+    pct_rows_dropped = round(100.0 * is_pruned.sum() / max(len(is_pruned), 1), 1)
+    title = "Distribution of edit distances for highly co-occuring intBCs in the intBC graph"
+    title += f"\n[Two intBCs i and j are 'highly co-occuring' if:"
+    title += f"\ncounts(i, j) / min(counts(i), counts(j)) >= {ratio}]"
+    title += "\n[The left tail may contain sequencing errors;"
+    title += f"\nNovaClone prunes the less abundant intBC of each pair where edit distance <= {edit_distance_cutoff}."
+    title += f"\nThis amounts to {pct_intbcs_to_be_pruned}% of intBCs,"
+    title += f"\nwhich account for {pct_rows_dropped}% of rows in the intBC table(s);"
+    title += "\nyou can change this cutoff via `edit_distance_cutoff` in NovaClone.]"
+    plt.title(title)
+    plt.savefig(os.path.join(algorithm_qc_plots_dir, "edit_distance_distribution"), bbox_inches='tight', dpi=300)
+    plt.show()
+    plt.close()
+
+
+def qc__after__prune_likely_homoplastic_intbcs(
+    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    intbcs_before_pruning: Set[IntBCType],
+    pruned_intbcs: List[IntBCType],
+    p_max_cutoff: float,
+    p_max_list: List[float],
+    recover_single_intbc_clones: bool,
+    algorithm_qc_plots_dir: Optional[str],
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    # Histogram of p_max distribution
+    plt.hist(p_max_list)
+    plt.xlabel("p_max value")
+    plt.ylabel("Number of intBCs with this value of p_max")
+    title = (
+        "p_max distribution"
+        "\n(p_max(intBC i) = max_j counts(intBC i, intBC j) / counts(intBC i))"
+        "\n[Reliable intBCs have a p_max close to 1."
+    )
+    if recover_single_intbc_clones:
+        title += (
+            "\nSince NovaClone is running with `recover_single_intbc_clones=True`,"
+            "\nthis pruning step is skipped and no intBCs are pruned here."
+            "\nLow p_max intBCs (e.g. homoplastic intBCs and background RNA contaminants)"
+            "\nare thus retained, so NovaClone will be more suceptible to over-merging clones"
+            "\n(this favors recall over precision for clone recovery).]"
+        )
+    else:
+        intbc_column = pd.concat(
+            [intbc_table["intBC"] for intbc_table in intbc_table_per_sample.values()]
+        )
+        intbc_column = intbc_column[intbc_column.isin(intbcs_before_pruning)]
+        is_pruned = intbc_column.isin(set(pruned_intbcs))
+        pct_intbcs_to_be_pruned = round(
+            100.0 * intbc_column[is_pruned].nunique() / max(intbc_column.nunique(), 1), 1
+        )
+        pct_rows_dropped = round(100.0 * is_pruned.sum() / max(len(is_pruned), 1), 1)
+        title += (
+            f"\nNovaClone will prune all intBCs with p_max < {p_max_cutoff}."
+            f"\nThis amounts to {pct_intbcs_to_be_pruned}% of intBCs,"
+            f"\nwhich account for {pct_rows_dropped}% of rows in the intBC table(s)."
+            "\nThis prunes (some) homoplastic intBCs and background RNA contaminants."
+            "\nSingle intBC clones are, in particular, also removed. If you wish to retain"
+            "\nsingle intBC clones, please run NovaClone with `recover_single_intbc_clones=True`;"
+            "\nhowever, NovaClone will be more suceptible to over-merging clones"
+            "\n(this favors recall over precision for clone recovery).]"
+            "\n[The p_max distribution is highly skewed, so NovaClone is robust to the 0.5 cutoff.]"
+        )
+    plt.title(title)
+    plt.savefig(os.path.join(algorithm_qc_plots_dir, "p_max_distribution"), bbox_inches='tight', dpi=300)
+    plt.show()
+    plt.close()
+
+
+def qc__before__keep_reliable_edges(
+    intbc_graph: GraphType,
+    ratio_cutoff: float,
+    algorithm_qc_plots_dir: Optional[str] = None,
+):
+    if algorithm_qc_plots_dir is None:
+        return
+    edge_counts, intbc_counts = intbc_graph
+    ratios = [
+        co_counts / min(intbc_counts[intbc], intbc_counts[neighbor])
+        for intbc, neighbors in edge_counts.items()
+        for neighbor, co_counts in neighbors.items()
+        if intbc < neighbor
+    ]
+    pct_edges_dropped = round(
+        100.0 * sum(ratio < ratio_cutoff for ratio in ratios) / max(len(ratios), 1), 1
+    )
+    plt.hist(ratios, bins=np.linspace(0, 1, 51), edgecolor="black")
+    plt.axvline(ratio_cutoff, color="red", linestyle="--")
+    plt.xlabel("ratio")
+    plt.ylabel("Number of edges with this ratio")
+    plt.title(
+        "Distribution of edge ratios in the intBC graph"
+        "\n(ratio(intBC i, intBC j) = counts(intBC i, intBC j) / min(counts(intBC i), counts(intBC j)))"
+        "\n[Edges with a low ratio are likely due to noise (e.g. multiplets)"
+        "\nrather than to the two intBCs being integrations of the same clone."
+        f"\nNovaClone will drop all edges with ratio < {ratio_cutoff} (red line)."
+        f"\nThis amounts to {pct_edges_dropped}% of the {len(ratios)} edges.]"
+        "\n[The ratio distribution is highly skewed, so NovaClone is robust to the 0.5 cutoff.]"
+    )
+    plt.savefig(os.path.join(algorithm_qc_plots_dir, "edge_ratio_distribution"), bbox_inches='tight', dpi=300)
+    plt.show()
+    plt.close()
+
 
 
 def _clone_calling_algorithm(
@@ -499,6 +745,8 @@ def _clone_calling_algorithm(
     recursive_min_cells_assigned: int = 10,
     # Single-intBC clone recovery
     recover_single_intbc_clones: bool = False,
+    # algorithm QC plots for detecting issues with algorithm parameters
+    algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
     _homoplastic_pruning_step__p_max_cutoff: float = 0.5,
@@ -533,6 +781,16 @@ def _clone_calling_algorithm(
         # check the post-QC plots closely.
         _homoplastic_pruning_step__p_max_cutoff = -1
 
+    if min_intbc_cellbc_count > min_cells_assigned:
+        raise ValueError(
+            f"You specified `min_cells_assigned={min_cells_assigned}`, which suggests you are interested "
+            f"in recovering clones with as few as {min_cells_assigned} cells. However, you also specified "
+            f"`min_intbc_cellbc_count={min_intbc_cellbc_count}`, so you won't really be able to recover any clones "
+            f"smaller than {min_intbc_cellbc_count} cells. To avoid usage errors, we require that "
+            f"min_intbc_cellbc_count <= min_cells_assigned always. Please lower min_intbc_cellbc_count if "
+            f"you trully wish to recover smaller clones."
+        )
+
     st = time.time()
     logger.info(
         "*********************************************************************************"
@@ -554,7 +812,17 @@ def _clone_calling_algorithm(
         if "_" in sample:
             raise ValueError("The sample names should not contain underscores.")
 
+    if algorithm_qc_plots_dir is not None:
+        os.makedirs(algorithm_qc_plots_dir, exist_ok=True)
+
+    # TODO: plot raw edit distance distribution.
+
     # Filter intBCs based on min_intbc_umi_count
+    qc_plots__before__prune_low_umi_count_intbcs(
+        intbc_table_per_sample=intbc_table_per_sample,
+        min_intbc_umi_count=min_intbc_umi_count,
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+    )
     intbc_table_per_sample = prune_low_umi_count_intbcs(
         intbc_table_per_sample=intbc_table_per_sample,
         min_intbc_umi_count=min_intbc_umi_count,
@@ -569,11 +837,23 @@ def _clone_calling_algorithm(
     ).intbc_table_per_sample
 
     # Filter intBCs based on `min_intbc_cellbc_count`
+    qc__before__prune_low_cellbc_count_intbcs(
+        intbc_table_per_sample=intbc_table_per_sample,
+        min_intbc_umi_count=min_intbc_umi_count,
+        min_intbc_cellbc_count=min_intbc_cellbc_count,
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+    )
     intbc_table_per_sample = prune_low_cellbc_count_intbcs(
         intbc_table_per_sample=intbc_table_per_sample,
         min_intbc_cellbc_count=min_intbc_cellbc_count,
         validate=False,
     ).intbc_table_per_sample
+    qc__after__prune_low_cellbc_count_intbcs(
+        intbc_table_per_sample=intbc_table_per_sample,
+        min_intbc_umi_count=min_intbc_umi_count,
+        min_intbc_cellbc_count=min_intbc_cellbc_count,
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+    )
 
     # Build the intBC graph.
     intbc_graph = build_intbc_graph(
@@ -588,6 +868,14 @@ def _clone_calling_algorithm(
         edit_distance_cutoff=edit_distance_cutoff,  # noqa
         co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,  # noqa
     )
+    qc__after__prune_likely_sequencing_errors(
+        intbc_table_per_sample=intbc_table_per_sample,
+        pruned_intbcs=prune_likely_sequencing_errors_return.sequencing_errors_filtered,
+        edit_distance_cutoff=edit_distance_cutoff,
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+        ratio=_sequencing_error_pruning_step__co_occurrence_cutoff,
+        edit_distances=prune_likely_sequencing_errors_return.edit_distances,
+    )
     intbc_graph = prune_likely_sequencing_errors_return.intbc_graph
     pruned_sequencing_errors = (
         prune_likely_sequencing_errors_return.sequencing_errors_and_originals
@@ -595,12 +883,27 @@ def _clone_calling_algorithm(
 
     # Prune intBCs with p_max too low.
     # This gets rid of highly homoplastic intBCs.
-    intbc_graph = prune_likely_homoplastic_intbcs(
+    prune_likely_homoplastic_intbcs__res_dict = prune_likely_homoplastic_intbcs(
         intbc_graph=intbc_graph,
         p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
-    ).intbc_graph
+    )
+    qc__after__prune_likely_homoplastic_intbcs(
+        intbc_table_per_sample=intbc_table_per_sample,
+        intbcs_before_pruning=set(intbc_graph[1]),
+        pruned_intbcs=prune_likely_homoplastic_intbcs__res_dict.homoplastic_intbcs_filtered,
+        p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
+        p_max_list=prune_likely_homoplastic_intbcs__res_dict.p_max_list,
+        recover_single_intbc_clones=recover_single_intbc_clones,
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+    )
+    intbc_graph = prune_likely_homoplastic_intbcs__res_dict.intbc_graph
 
     # Keep reliable edges only
+    qc__before__keep_reliable_edges(
+        intbc_graph=intbc_graph,
+        ratio_cutoff=_reliable_edges_step__ratio_cutoff,
+        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
+    )
     intbc_graph = keep_reliable_edges(
         intbc_graph=intbc_graph,
         ratio_cutoff=_reliable_edges_step__ratio_cutoff,
@@ -838,7 +1141,7 @@ def _clone_calling_algorithm(
                 intbc_table_per_sample=intbc_table_per_sample_for_clone,  # This no longer contains sequencing errors not homoplastic intBCs.
                 min_intbc_umi_count=min_intbc_umi_count,  # OK (still need it to discard intra-clone background RNA)
                 custom_intbc_filtering_function=custom_intbc_filtering_function,  # Doesn't matter (OK)
-                min_intbc_cellbc_count=min_intbc_cellbc_count,  # OK? Can consider removing this filter at this point?
+                min_intbc_cellbc_count=min_intbc_cellbc_count,  # OK
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _homoplastic_pruning_step__p_max_cutoff=-1,  # Technically not needed since recover_single_intbc_clones will force it to -1 anyway.
@@ -858,6 +1161,7 @@ def _clone_calling_algorithm(
                 recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
                 recursive_min_cells_assigned=recursive_min_cells_assigned,
                 _validate_inputs=False,
+                algorithm_qc_plots_dir=None,
             )
             # Check how many cells were mapped in the recursive clone call, to determine if we should retain the recursive split.
             num_subclones_found = len(
@@ -1022,6 +1326,7 @@ def test_clone_calling_algorithm_mini():
         min_cells_assigned=1,
         # Collapse 1-edit neighbors of an already-kept intBC (drops FFH vs FFF).
         edit_distance_cutoff_phase_2=1,
+        verbose=False,
     ).clone_call
     _check_are_clones(
         clone_call=clone_call,
@@ -1106,6 +1411,7 @@ def test_recursive_clone_calling_algorithm_mini():
         min_cells_assigned=1,
         recursive=True,
         recursive_min_cells_assigned=2,
+        verbose=False,
     )
     clone_call = clone_call_namedtuple.clone_call
     recursive_clone_call = clone_call_namedtuple.recursive_clone_call
@@ -1244,6 +1550,7 @@ def test_recursive_clone_calling_algorithm_larger():
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,
         recursive=True,
+        verbose=False,
     )
     clone_call = clone_call_namedtuple.clone_call
     recursive_clone_call = clone_call_namedtuple.recursive_clone_call
@@ -1301,6 +1608,7 @@ def test_recursive_clone_calling_algorithm_on_real_data():
             )
         },
         recursive=True,
+        verbose=False,
     )
 
     clone_to_cells_mapping = res.clone_call.clone_to_cells_mapping
@@ -1419,6 +1727,7 @@ def test_clone_calling_algorithm_doublet():
     clone_call = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
+        verbose=False,
     ).clone_call
 
     _check_are_clones(
@@ -1496,6 +1805,7 @@ def test_clone_calling_algorithm_single_intBC_clones():
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
         recover_single_intbc_clones=True,
+        verbose=False,
     ).clone_call
 
     _check_are_clones(
@@ -1548,6 +1858,7 @@ def test_clone_calling_algorithm_single_intBC_clones_trivial():
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
         recover_single_intbc_clones=True,
+        verbose=False,
     ).clone_call
 
     _check_are_clones(
@@ -1609,6 +1920,7 @@ def test_clone_calling_algorithm_single_intBC_clones__border_case():
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
         recover_single_intbc_clones=True,
+        verbose=False,
     ).clone_call
 
     _check_are_clones(
@@ -1625,6 +1937,7 @@ def test_clone_calling_algorithm_single_intBC_clones__border_case():
         edit_distance_cutoff=0,  # Turn off sequencing error correction
         recover_single_intbc_clones=True,
         _final_cell_assignment_step__min_overlap_for_assigning_cellbc=2,
+        verbose=False,
     ).clone_call
 
     _check_are_clones(

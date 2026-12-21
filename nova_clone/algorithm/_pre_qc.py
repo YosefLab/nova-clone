@@ -50,7 +50,7 @@ def pre_qc_intbcs_per_cellbc(
     )
 
     plt.title(
-        f"Number of distinct intBCs per cellBC\nUMI threshold: {min_intbc_umi_count}\n[The larger the number of intBCs, the better]\n[A left peak is typical (and expected) from e.g. empty droplets]"
+        f"Number of distinct intBCs per cellBC\nUMI threshold: {min_intbc_umi_count}\n[The larger the number of intBCs, the better.]\n[A left peak is typical (and expected) from e.g. empty droplets.]"
     )
     plt.xlabel("Number of intBCs")
     plt.ylabel("Number of cellBCs")
@@ -84,6 +84,9 @@ def pre_qc_intbc_frequencies(
     num_intbcs_to_plot: int = 10,
     show_plot: bool = True,
     fig_path: Optional[str] = None,
+    commentary: Optional[str] = None,
+    plot_top_intbcs: bool = True,  # Toggles the first plot
+    plot_intbcs_frequency_distribution: bool = True,  # Toggles the second plot
 ) -> Dict[IntBCType, int]:
     """
     Plot the frequency of each intBC.
@@ -123,23 +126,43 @@ def pre_qc_intbc_frequencies(
     x_values = list(top_10.keys())
     heights = list(top_10.values())
 
-    # Plot bar chart
-    plt.bar(x_values, heights, color="blue", edgecolor="black")
+    if plot_top_intbcs:
+        # Plot bar chart
+        plt.bar(x_values, heights, color="blue", edgecolor="black")
 
-    # Rotate x-axis labels for better readability
-    plt.xticks(rotation=45, ha="right")
+        # Rotate x-axis labels for better readability
+        plt.xticks(rotation=45, ha="right")
 
-    # Labels and title
-    plt.xlabel("IntBC")
-    plt.ylabel("Fraction of cellBCs containing this intBC")
-    plt.title(
-        f"Top {num_intbcs_to_plot} intBCs by Frequency\nUMI threshold: {min_intbc_umi_count}"
-    )
-    if fig_path is not None:
-        plt.savefig(fig_path, bbox_inches='tight', dpi=300)
-    if show_plot:
-        plt.show()
-    plt.close()
+        # Labels and title
+        plt.xlabel("IntBC")
+        plt.ylabel("Fraction of cellBCs containing this intBC")
+        title = f"Top {num_intbcs_to_plot} intBCs by Frequency\nUMI threshold: {min_intbc_umi_count}"
+        plt.title(title)
+        if fig_path is not None:
+            plt.savefig(fig_path + "__top_intBCs", bbox_inches='tight', dpi=300)
+        if show_plot:
+            plt.show()
+        plt.close()
+
+    # Plot frequency distribution (left tail is typical of sequencing errors)
+    if plot_intbcs_frequency_distribution:
+        intbc_counts = num_cellbcs * np.array(list(res.values()))
+        if len(intbc_counts) > 0:
+            # Counts are >= 1, so log-spaced bins starting at 1 are well-defined.
+            bins = np.logspace(0, np.log10(intbc_counts.max() + 1), 50)
+            plt.hist(intbc_counts, bins=bins)
+        plt.xscale("log")
+        plt.xlabel("IntBC frequency")
+        plt.ylabel("Number of intBCs with this frequency")
+        title = f"Histogram of intBC frequency\nUMI threshold: {min_intbc_umi_count}"
+        if commentary is not None:
+            title += commentary
+        plt.title(title)
+        if fig_path is not None:
+            plt.savefig(fig_path + "__distribution", bbox_inches='tight', dpi=300)
+        if show_plot:
+            plt.show()
+        plt.close()
 
     return res
 
@@ -169,6 +192,7 @@ def pre_qc_max_umi_count_per_cellbc_quantiles(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     show_plot: bool = True,
     fig_path: Optional[str] = None,
+    commentary: Optional[str] = None,
 ) -> pd.DataFrame:
     """
     Plot the max UMI count for each cellBC.
@@ -193,22 +217,28 @@ def pre_qc_max_umi_count_per_cellbc_quantiles(
 
     quantiles = np.quantile(res, np.arange(0.05, 1.0, 0.05))
     quantiles_df = pd.DataFrame(
-        {"Quantile": np.arange(0.05, 1.0, 0.05), "Max UMI_count": quantiles}
+        {"Quantile": np.arange(0.05, 1.0, 0.05), "Max UMI_count per cellBC": quantiles}
     )
     quantiles_df = quantiles_df.set_index("Quantile")
     res = quantiles_df.T
     res.columns = [f"{int(q * 100)}%" for q in res.columns]
     display(res)
     if fig_path is not None:
-        fig, ax = plt.subplots(figsize=(len(res.columns) * 1.2, len(res) * 0.5))
+        fig, ax = plt.subplots(figsize=(len(res.columns) * 1.2, (len(res) + 1) * 0.4))
         ax.axis('off')  # Turn off axis
 
-        # Create table and render
-        table = pd.plotting.table(ax, res, loc='center', cellLoc='center')
+        # Create table and render. bbox makes the table fill the axes exactly,
+        # so that the title does not overlap it.
+        table = pd.plotting.table(ax, res.round(1), cellLoc='center', bbox=[0, 0, 1, 1])
 
         # Optional: Resize font
         table.auto_set_font_size(False)
         table.set_fontsize(10)
+
+        title = "Quantiles of max UMI count per cellBC"
+        if commentary is not None:
+            title += commentary
+        ax.set_title(title)
 
         # Save to file
         plt.savefig(fig_path, bbox_inches='tight', dpi=300)
@@ -240,6 +270,7 @@ def pre_qc_umi_distribution(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     show_plot: bool = True,
     fig_path: Optional[str] = None,
+    commentary: Optional[str] = None,
 ):
     """
     Plot the distribution of UMI counts across rows of the intBC tables.
@@ -264,11 +295,12 @@ def pre_qc_umi_distribution(
     plt.bar(
         x_values, heights, width=0.4, align="center", color="blue", edgecolor="blue"
     )
-    plt.title(
-        f"Number of UMIs per row\n[The larger the number of UMIs, the better]\n[A left peak is typical of sequencing errors and background RNA]"
-    )
+    title = f"Histogram of number of UMIs per intBC\n[The larger the number of UMIs, the better.]\n[A left peak is typical of sequencing errors and background RNA.]"
+    if commentary is not None:
+        title += commentary
+    plt.title(title)
     plt.xlabel("Number of UMIs")
-    plt.ylabel("Number of rows")
+    plt.ylabel("Number of intBCs with this many UMIs")
 
     if fig_path is not None:
         plt.savefig(fig_path, bbox_inches='tight', dpi=300)
@@ -324,6 +356,7 @@ def pre_qc_edit_distance_distribution(
     fig_path: Optional[str] = None,
     max_pairs_per_cell: Optional[int] = None,
     min_intbc_umi_count: int = 0,
+    commentary: Optional[str] = None,
 ):
     """
     Plot the distribution of edit distances between intBCs in the same cell.
@@ -379,11 +412,14 @@ def pre_qc_edit_distance_distribution(
 
     # Plot barplot with logarithmic y-scale.
     plt.figure(figsize=(6, 4))
-    plt.title(
-        "Distribution of edit distances between intBCs in the same cell\n"
+    title = (
+        "Distribution of edit distances between intBCs in the same cellBC\n"
         f"min_intbc_umi_count = {min_intbc_umi_count}\n"
         "[A left mode is typical of sequencing errors.]"
     )
+    if commentary is not None:
+        title += commentary
+    plt.title(title)
     plt.bar(
         *np.unique(edit_distances, return_counts=True),
         color="blue",

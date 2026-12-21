@@ -200,12 +200,14 @@ def test_qc_compare_clone_calls():
         min_intbc_cellbc_count=1,
         edit_distance_cutoff=0,
         min_cells_assigned=1,
+        verbose=False,
     ).clone_call
     clone_call_2 = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
         min_intbc_cellbc_count=1,
         edit_distance_cutoff=1,
         min_cells_assigned=1,
+        verbose=False,
     ).clone_call
     qc_compare_clone_calls__overlap_matrix(
         clone_call_1.cell_to_clones_mapping, clone_call_2.cell_to_clones_mapping

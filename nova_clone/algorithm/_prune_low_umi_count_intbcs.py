@@ -3,12 +3,13 @@ This module implements filtering of intBCs based on UMI counts.
 
 The main function exposed by this module is `prune_low_umi_count_intbcs`.
 """
-
+import os
 import time
 
 from ._types import *
 
 from ._logging import logger
+from . import _pre_qc
 
 
 class PruneLowUMICountIntBCsReturnType(NamedTuple):
