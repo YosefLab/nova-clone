@@ -260,14 +260,10 @@ def clone_calling_algorithm(
     recursive: bool = False,
     recursive_min_fraction_uniquely_mapped_cells_to_recurse: float = 0.7,
     recursive_min_cells_assigned: int = 10,
-    # Single-intBC clone recovery
-    recover_single_intbc_clones: bool = False,
     verbose: bool = True,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
     _reliable_edges_step__ratio_cutoff: float = 0.5,
-    _preliminary_coreset_building_step__min_coreset_size: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
-    _preliminary_coreset_building_step__min_overlap_for_merging_coresets: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__co_occurrence_cutoff: float = 0.5, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_disjointing_step__make_disjoint: bool = True, # Private parameter, not exposed to the user. Used for testing.
@@ -347,18 +343,6 @@ def clone_calling_algorithm(
             Subclones tend to be smaller than the parent clone, so it is a good
             idea to set this lower than the original
             min_cells_assigned.
-        recover_single_intbc_clones: If `True`, single-intBC clones will also be
-            recovered. Use this if your data contains single-intBC clones. There
-            is an inherent tradeoff in trying to recover single-intBC clones: since
-            these clones have weaker statistical support, unless you are certain
-            that your data has negligible levels of homoplasy, you might end up
-            accidentally overmerging clones. If evolving tracer marks are
-            available, we recommend using these to confirm that the single-intBC
-            clones are high quality, and if there is overmerging we recommend
-            splitting into different clones based on evolving lineage marks.
-            After phase 2, single-intBC clones are post-processed to keep only
-            cells whose de-novo intBC set equals the signature intBC, and the
-            clone intBC set is restricted to that signature.
         verbose: If False, silence all algorithm logging output for this call.
             When `verbose=True`, algorithm-specific QC plots (e.g. showing the edit
             distance distribution between intBCs) will be plotted at the directory
@@ -384,19 +368,6 @@ def clone_calling_algorithm(
             as: ratio(x, y) = c(x, y) / min(c_x, c_y) = max { p(x|y), p(y|x) }
             The default value is 0.5; we do not recommend the user to change
             this value, hence we have made it a private parameter.
-        _preliminary_coreset_building_step__min_coreset_size: The minimum size
-            of an intBC set, all of which are pairwise reliably co-occurring,
-            which implies that said set of intBCs exists in one and only one
-            clone. Such sets are called "coresets". This is a private parameter
-            not exposed to the user. Please do not use it. The only reason it is
-            here is because it is relaxed in the recursive call of the algorithm.
-        _preliminary_coreset_building_step__min_overlap_for_merging_coresets:
-            Coresets also have the property that if two coresets A and B
-            intersect in `min_overlap_for_merging_coresets`, then they
-            represent the same clone and their union is a coreset for that
-            clone. This is a private parameter not exposed to the user. Please
-            do not use it. The only reason it is here is because it is relaxed in
-            the recursive call of the algorithm.
         _coreset_dealiasing_step__min_overlap_for_assigning_cell: After we
             compute the preliminary coresets, it is possible that two of these
             refer to the same clone. Because of this, we map cellBCs to
@@ -466,12 +437,9 @@ def clone_calling_algorithm(
             recursive=recursive,
             recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
             recursive_min_cells_assigned=recursive_min_cells_assigned,
-            recover_single_intbc_clones=recover_single_intbc_clones,
             algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
             _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,
             _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,
-            _preliminary_coreset_building_step__min_coreset_size=_preliminary_coreset_building_step__min_coreset_size,
-            _preliminary_coreset_building_step__min_overlap_for_merging_coresets=_preliminary_coreset_building_step__min_overlap_for_merging_coresets,
             _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=_coreset_dealiasing_step__min_overlap_for_assigning_cellbc,
             _coreset_dealiasing_step__co_occurrence_cutoff=_coreset_dealiasing_step__co_occurrence_cutoff,
             _coreset_disjointing_step__make_disjoint=_coreset_disjointing_step__make_disjoint,
@@ -625,61 +593,6 @@ def qc__after__prune_likely_sequencing_errors(
     plt.close()
 
 
-def qc__after__prune_likely_homoplastic_intbcs(
-    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
-    intbcs_before_pruning: Set[IntBCType],
-    pruned_intbcs: List[IntBCType],
-    p_max_cutoff: float,
-    p_max_list: List[float],
-    recover_single_intbc_clones: bool,
-    algorithm_qc_plots_dir: Optional[str],
-):
-    if algorithm_qc_plots_dir is None:
-        return
-    # Histogram of p_max distribution
-    plt.hist(p_max_list)
-    plt.xlabel("p_max value")
-    plt.ylabel("Number of intBCs with this value of p_max")
-    title = (
-        "p_max distribution"
-        "\n(p_max(intBC i) = max_j counts(intBC i, intBC j) / counts(intBC i))"
-        "\n[Reliable intBCs have a p_max close to 1."
-    )
-    if recover_single_intbc_clones:
-        title += (
-            "\nSince NovaClone is running with `recover_single_intbc_clones=True`,"
-            "\nthis pruning step is skipped and no intBCs are pruned here."
-            "\nLow p_max intBCs (e.g. homoplastic intBCs and background RNA contaminants)"
-            "\nare thus retained, so NovaClone will be more suceptible to over-merging clones"
-            "\n(this favors recall over precision for clone recovery).]"
-        )
-    else:
-        intbc_column = pd.concat(
-            [intbc_table["intBC"] for intbc_table in intbc_table_per_sample.values()]
-        )
-        intbc_column = intbc_column[intbc_column.isin(intbcs_before_pruning)]
-        is_pruned = intbc_column.isin(set(pruned_intbcs))
-        pct_intbcs_to_be_pruned = round(
-            100.0 * intbc_column[is_pruned].nunique() / max(intbc_column.nunique(), 1), 1
-        )
-        pct_rows_dropped = round(100.0 * is_pruned.sum() / max(len(is_pruned), 1), 1)
-        title += (
-            f"\nNovaClone will prune all intBCs with p_max < {p_max_cutoff}."
-            f"\nThis amounts to {pct_intbcs_to_be_pruned}% of intBCs,"
-            f"\nwhich account for {pct_rows_dropped}% of rows in the intBC table(s)."
-            "\nThis prunes (some) homoplastic intBCs and background RNA contaminants."
-            "\nSingle intBC clones are, in particular, also removed. If you wish to retain"
-            "\nsingle intBC clones, please run NovaClone with `recover_single_intbc_clones=True`;"
-            "\nhowever, NovaClone will be more suceptible to over-merging clones"
-            "\n(this favors recall over precision for clone recovery).]"
-            "\n[The p_max distribution is highly skewed, so NovaClone is robust to the 0.5 cutoff.]"
-        )
-    plt.title(title)
-    plt.savefig(os.path.join(algorithm_qc_plots_dir, "p_max_distribution"), bbox_inches='tight', dpi=300)
-    plt.show()
-    plt.close()
-
-
 def qc__before__keep_reliable_edges(
     intbc_graph: GraphType,
     ratio_cutoff: float,
@@ -732,15 +645,11 @@ def _clone_calling_algorithm(
     recursive: bool = False,
     recursive_min_fraction_uniquely_mapped_cells_to_recurse: float = 0.7,
     recursive_min_cells_assigned: int = 10,
-    # Single-intBC clone recovery
-    recover_single_intbc_clones: bool = False,
     # algorithm QC plots for detecting issues with algorithm parameters
     algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
     _reliable_edges_step__ratio_cutoff: float = 0.5,
-    _preliminary_coreset_building_step__min_coreset_size: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
-    _preliminary_coreset_building_step__min_overlap_for_merging_coresets: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__co_occurrence_cutoff: float = 0.5, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_disjointing_step__make_disjoint: bool = True, # Private parameter, not exposed to the user. Used for testing.
@@ -758,15 +667,6 @@ def _clone_calling_algorithm(
 
     if _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set is None:
         _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set = min_intbc_cellbc_count
-
-    if recover_single_intbc_clones:
-        # We set the min_coreset_size to size to 1.
-        # This retains isolated vertices in the starting coreset family.
-        _preliminary_coreset_building_step__min_coreset_size = 1
-        # Also, if the user is running in single-intBC mode, the homoplasy pruning step should be
-        # skipped, because it discards single-intBC clones. The user has acknowledged
-        # the limitations of recovering clones with weaker statistical support, and will
-        # check the post-QC plots closely.
 
     if min_intbc_cellbc_count > min_cells_assigned:
         raise ValueError(
@@ -882,9 +782,6 @@ def _clone_calling_algorithm(
     # Infer preliminary coresets by merging cliques
     preliminary_coresets = find_maximal_coresets(
         graph=intbc_graph,
-        min_coreset_size=_preliminary_coreset_building_step__min_coreset_size,  # noqa
-        min_overlap_for_merging_coresets=_preliminary_coreset_building_step__min_overlap_for_merging_coresets,  # noqa
-        recover_single_intbc_clones=recover_single_intbc_clones,
     ).maximal_coresets
 
     # Find aliased coresets; we first need to assign the cells to the coresets.
@@ -1115,10 +1012,7 @@ def _clone_calling_algorithm(
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,  # OK (still need it)
-                _preliminary_coreset_building_step__min_coreset_size=1,  # Since there is no homoplasy eny more, can set it to 1.
-                _preliminary_coreset_building_step__min_overlap_for_merging_coresets=1,  # Basically, we are just looking for connected components at this point.
                 _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=1,  # Again, there is no homoplasy, so we can set it to 1.
-                recover_single_intbc_clones=True,  # Since we allow for single-intBC clones.
                 _coreset_dealiasing_step__co_occurrence_cutoff=_coreset_dealiasing_step__co_occurrence_cutoff,  # Technically, there should be no aliasing since that's how we found the progenitor_intbc_set.
                 min_cells_assigned=recursive_min_cells_assigned,  # OK - we allow for a smaller value to recover smaller subclones.
                 _coreset_disjointing_step__make_disjoint=_coreset_disjointing_step__make_disjoint,  # Doesn't matter - there should be no homoplasy at this point.
@@ -1716,8 +1610,7 @@ def test_clone_calling_algorithm_doublet():
 
 def test_clone_calling_algorithm_single_intBC_clones():
     """
-    NovaClone can recover single intBC clones too, by running with
-    `recover_single_intbc_clones=True`.
+    NovaClone can recover single intBC clones too.
     """
     ncells_per_clone = 100
     intbc_table = pd.DataFrame(
@@ -1773,7 +1666,6 @@ def test_clone_calling_algorithm_single_intBC_clones():
     clone_call = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
-        recover_single_intbc_clones=True,
         verbose=False,
     ).clone_call
 
@@ -1814,8 +1706,8 @@ def test_clone_calling_algorithm_single_intBC_clones():
 
 def test_clone_calling_algorithm_single_intBC_clones_trivial():
     """
-    NovaClone can recover single intBC clones too, by running with
-    `recover_single_intbc_clones=True`. Just one clone with one intBC.
+    NovaClone can recover single intBC clones too.
+    Just one clone with one intBC.
     """
     ncells_per_clone = 100
     intbc_table = pd.DataFrame(
@@ -1826,7 +1718,6 @@ def test_clone_calling_algorithm_single_intBC_clones_trivial():
     clone_call = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
-        recover_single_intbc_clones=True,
         verbose=False,
     ).clone_call
 
@@ -1888,7 +1779,6 @@ def test_clone_calling_algorithm_single_intBC_clones__border_case():
     clone_call_1 = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
-        recover_single_intbc_clones=True,
         verbose=False,
     ).clone_call
 
@@ -1904,7 +1794,6 @@ def test_clone_calling_algorithm_single_intBC_clones__border_case():
     clone_call_2 = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,  # Turn off sequencing error correction
-        recover_single_intbc_clones=True,
         _final_cell_assignment_step__min_overlap_for_assigning_cellbc=2,
         verbose=False,
     ).clone_call

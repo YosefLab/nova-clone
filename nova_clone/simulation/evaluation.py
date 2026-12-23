@@ -115,7 +115,7 @@ def run_model_for_eval(
         clone_calling_results = clone_calling_jaccard_hierarchical_by_intBC(
             input_df=synthetic_data["counts_missing_data"],
             umi_threshold=10, #min_intbc_umi_count
-            min_ibtbc_per_clone=2, #_preliminary_coreset_building_step__min_coreset_size
+            min_ibtbc_per_clone=2,
             min_cells_per_clone=10, #min_cells_assigned
             min_cells_with_intBC=10, #min_intbc_cellbc_count=10
             # Jaccard-specific (no NovaClone counterpart), tuned at the default regime (homoplasy sigma 0.5) with
@@ -136,7 +136,7 @@ def run_model_for_eval(
         clone_calling_results = clone_calling_pearson_hdbscan_by_intBC(
             df=synthetic_data["counts_missing_data"],
             min_UMIs=10,  # min_intbc_umi_count
-            min_ibtbc_per_clone=2, #_preliminary_coreset_building_step__min_coreset_size
+            min_ibtbc_per_clone=2,
             min_cell_cluster_size=10, #min_cells_assigned
             min_cells_with_intBC=10, #min_intbc_cellbc_count=10
             # HDBSCAN-specific (no NovaClone counterpart), tuned at the default regime with tune_hdbscan.py
