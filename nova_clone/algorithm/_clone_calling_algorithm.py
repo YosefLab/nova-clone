@@ -262,7 +262,6 @@ def clone_calling_algorithm(
     recursive_min_cells_assigned: int = 10,
     verbose: bool = True,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
-    _reliable_edges_step__ratio_cutoff: float = 0.5,
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__co_occurrence_cutoff: float = 0.5, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _final_cell_assignment_step__min_overlap_for_assigning_cellbc: int = 1, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
@@ -348,14 +347,6 @@ def clone_calling_algorithm(
             parameter settings of NovaClone. E.g. we will plot the
             edit distance distribution -- our recommendation is to set the
             edit_distance_cutoff to exclude the left mode of the distribution.
-        _reliable_edges_step__ratio_cutoff: We say that an edge in the intBC
-            graph is "reliable" if we are very certain that there exists one
-            and only one clone in which its two intBCs are integrations.
-            Since the graph's been pruned from sequencing errors at this point,
-            reliable pairs will have a large ratio. Here the ratio is defined
-            as: ratio(x, y) = c(x, y) / min(c_x, c_y) = max { p(x|y), p(y|x) }
-            The default value is 0.5; we do not recommend the user to change
-            this value, hence we have made it a private parameter.
         _coreset_dealiasing_step__min_overlap_for_assigning_cell: After we
             compute the preliminary coresets, it is possible that two of these
             refer to the same clone. Because of this, we map cellBCs to
@@ -421,7 +412,6 @@ def clone_calling_algorithm(
             recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
             recursive_min_cells_assigned=recursive_min_cells_assigned,
             algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
-            _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,
             _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=_coreset_dealiasing_step__min_overlap_for_assigning_cellbc,
             _coreset_dealiasing_step__co_occurrence_cutoff=_coreset_dealiasing_step__co_occurrence_cutoff,
             _final_cell_assignment_step__min_overlap_for_assigning_cellbc=_final_cell_assignment_step__min_overlap_for_assigning_cellbc,
@@ -629,7 +619,6 @@ def _clone_calling_algorithm(
     # algorithm QC plots for detecting issues with algorithm parameters
     algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
-    _reliable_edges_step__ratio_cutoff: float = 0.5,
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__co_occurrence_cutoff: float = 0.5, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _final_cell_assignment_step__min_overlap_for_assigning_cellbc: int = 1, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
@@ -748,6 +737,7 @@ def _clone_calling_algorithm(
     )
 
     # Keep reliable edges only
+    _reliable_edges_step__ratio_cutoff = 0.5
     qc__before__keep_reliable_edges(
         intbc_graph=intbc_graph,
         ratio_cutoff=_reliable_edges_step__ratio_cutoff,
@@ -986,7 +976,6 @@ def _clone_calling_algorithm(
                 custom_intbc_filtering_function=custom_intbc_filtering_function,  # Doesn't matter (OK)
                 min_intbc_cellbc_count=min_intbc_cellbc_count,  # OK
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
-                _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,  # OK (still need it)
                 _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=1,  # Again, there is no homoplasy, so we can set it to 1.
                 _coreset_dealiasing_step__co_occurrence_cutoff=_coreset_dealiasing_step__co_occurrence_cutoff,  # Technically, there should be no aliasing since that's how we found the progenitor_intbc_set.
                 min_cells_assigned=recursive_min_cells_assigned,  # OK - we allow for a smaller value to recover smaller subclones.
