@@ -105,23 +105,21 @@ While we expect the default settings to work well on most datasets (as we show i
 
 ```
 def clone_calling_algorithm(
-    ##### Public parameters (defaults should work well on most datasets) #####
     # Phase 1 parameters
     intbc_table_per_sample: Dict[str, pd.DataFrame],
     min_intbc_umi_count: int = 10,
     custom_intbc_filtering_function: Callable[[str], bool] = lambda intbc: False,
     min_intbc_cellbc_count: int = 10,
     edit_distance_cutoff: int = 4,
-    # Phase 2 parameters
     min_cells_assigned: int = 10,
+    # Phase 2 parameters
     min_intbc_fraction: float = 0.05,
+    min_intbc_cellbc_count_phase_2: Optional[int] = None, # If `None`, defaults to `min_intbc_cellbc_count` value
     edit_distance_cutoff_phase_2: Optional[int] = None, # If `None`, defaults to `edit_distance_cutoff` value
     # Recursive step parameters
     recursive: bool = False,
     recursive_min_fraction_uniquely_mapped_cells_to_recurse: float = 0.7,
     recursive_min_cells_assigned: int = 10,
-    # Single-intBC clone recovery
-    recover_single_intbc_clones: bool = False,
     verbose: bool = True,
 ) -> CloneCallingAlgorithmReturnType:
     """
@@ -164,7 +162,14 @@ def clone_calling_algorithm(
             needed to include the intBC in the clone's intBC set. We set this
             to 5% by default to recover the intBC tail too. Set this to e.g.
             20% if you only wish to retain only high-frequency intBCs.
-       edit_distance_cutoff_phase_2: See description of parameter edit_distance_cutoff.
+        min_intbc_cellbc_count_phase_2:
+            After mapping all the cells to that clone, we can calculate the
+            *full* intBC set for each clone (which goes beyond the coreset,
+            i.e. it includes homoplastic intBCs). This argument specifies the
+            minimum number of cells in that clone containing the intBC which
+            are needed to include the intBC in that clone's final intBC set.
+            If `None` (default), this is set to `min_intbc_cellbc_count`.
+        edit_distance_cutoff_phase_2: See description of parameter edit_distance_cutoff.
             If `None` (default) this is set equal to edit_distance_cutoff. This should work
             well in most cases. Reasons for setting this value to something different than
             `edit_distance_cutoff` are (i) increase retention of intBCs after clone calling;
@@ -197,19 +202,13 @@ def clone_calling_algorithm(
             Subclones tend to be smaller than the parent clone, so it is a good
             idea to set this lower than the original
             min_cells_assigned.
-        recover_single_intbc_clones: If `True`, single-intBC clones will also be
-            recovered. Use this if your data contains single-intBC clones. There
-            is an inherent tradeoff in trying to recover single-intBC clones: since
-            these clones have weaker statistical support, unless you are certain
-            that your data has negligible levels of homoplasy, you might end up
-            accidentally overmerging clones. If evolving tracer marks are
-            available, we recommend using these to confirm that the single-intBC
-            clones are high quality, and if there is overmerging we recommend
-            splitting into different clones based on evolving lineage marks.
-            After phase 2, single-intBC clones are post-processed to keep only
-            cells whose de-novo intBC set equals the signature intBC, and the
-            clone intBC set is restricted to that signature.
         verbose: If False, silence all algorithm logging output for this call.
+            When `verbose=True`, algorithm-specific QC plots (e.g. showing the edit
+            distance distribution between intBCs) will be plotted at the directory
+            `algorithm_qc_plots_dir`. These can aid in identifying issues with the
+            parameter settings of NovaClone. E.g. we will plot the
+            edit distance distribution -- our recommendation is to set the
+            edit_distance_cutoff to exclude the left mode of the distribution.
 
     Returns:
         A `results` NamedTuple of type CloneCallingAlgorithmReturnType, which contains
