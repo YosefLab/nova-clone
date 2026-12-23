@@ -587,6 +587,7 @@ def _clone_calling_algorithm(
     algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters #####
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
+    _preliminary_coreset_building_step__min_overlap_for_merging_coresets: int = 2, # Private parameter, not exposed to the user. Recursive calls set this to 1.
     _validate_inputs: bool = True, # Private parameter. Recursive calls skip re-validation.
 ) -> CloneCallingAlgorithmReturnType:
     """Implementation of clone_calling_algorithm (logging handled by the public wrapper)."""
@@ -715,6 +716,7 @@ def _clone_calling_algorithm(
     # Infer preliminary coresets by merging cliques
     preliminary_coresets = find_maximal_coresets(
         graph=intbc_graph,
+        min_overlap_for_merging_coresets=_preliminary_coreset_building_step__min_overlap_for_merging_coresets,
     ).maximal_coresets
 
     # Find aliased coresets; we first need to assign the cells to the coresets.
@@ -940,6 +942,7 @@ def _clone_calling_algorithm(
                 min_intbc_cellbc_count=min_intbc_cellbc_count,  # OK
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=1,  # Again, there is no homoplasy, so we can set it to 1.
+                _preliminary_coreset_building_step__min_overlap_for_merging_coresets=1,  # Basically, we are just looking for connected components at this point.
                 min_cells_assigned=recursive_min_cells_assigned,  # OK - we allow for a smaller value to recover smaller subclones.
                 min_intbc_cellbc_count_phase_2=min_intbc_cellbc_count_phase_2,  # OK? Can consider lowering this.
                 min_intbc_fraction=min_intbc_fraction,  # OK.
