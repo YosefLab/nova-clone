@@ -266,7 +266,6 @@ def clone_calling_algorithm(
     _reliable_edges_step__ratio_cutoff: float = 0.5,
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__co_occurrence_cutoff: float = 0.5, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
-    _coreset_disjointing_step__make_disjoint: bool = True, # Private parameter, not exposed to the user. Used for testing.
     _final_cell_assignment_step__min_overlap_for_assigning_cellbc: int = 1, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set: Optional[int] = None, # Private parameter, not exposed to the user. Used for testing.
 ) -> CloneCallingAlgorithmReturnType:
@@ -387,11 +386,6 @@ def clone_calling_algorithm(
             reason for co-occurrence.  This is a private parameter not exposed
             to the user. Please do not use it. The only reason it is here is
             for testing purposes.
-        _coreset_disjointing_step__make_disjoint: Once all coresets have been
-            found (which map one-to-one with clones), we can remove homoplastic
-            intBCs from the coresets to create an even stronger signature for
-            mapping cellBCs. This is a private parameter not exposed to the user. Please
-            do not use it. The only reason it is here is for testing purposes.
         _final_cell_assignment_step__min_overlap_for_assigning_cellbc: To
             map a cellBC to a coreset, we require that this number of intBCs
             overlap with the coreset. This is a private parameter not exposed
@@ -442,7 +436,6 @@ def clone_calling_algorithm(
             _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,
             _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=_coreset_dealiasing_step__min_overlap_for_assigning_cellbc,
             _coreset_dealiasing_step__co_occurrence_cutoff=_coreset_dealiasing_step__co_occurrence_cutoff,
-            _coreset_disjointing_step__make_disjoint=_coreset_disjointing_step__make_disjoint,
             _final_cell_assignment_step__min_overlap_for_assigning_cellbc=_final_cell_assignment_step__min_overlap_for_assigning_cellbc,
             _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set=_call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set,
         )
@@ -652,7 +645,6 @@ def _clone_calling_algorithm(
     _reliable_edges_step__ratio_cutoff: float = 0.5,
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__co_occurrence_cutoff: float = 0.5, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
-    _coreset_disjointing_step__make_disjoint: bool = True, # Private parameter, not exposed to the user. Used for testing.
     _final_cell_assignment_step__min_overlap_for_assigning_cellbc: int = 1, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set: Optional[int] = None, # Private parameter, not exposed to the user. Used for testing.
     _validate_inputs: bool = True, # Private parameter. Recursive calls skip re-validation.
@@ -803,12 +795,9 @@ def _clone_calling_algorithm(
         min_cells_assigned=min_cells_assigned,
     ).coresets
 
-    if _coreset_disjointing_step__make_disjoint:
-        disjoint_coresets = make_coresets_disjoint(
-            coresets=pruned_coresets,
-        ).coresets
-    else:
-        disjoint_coresets = pruned_coresets
+    disjoint_coresets = make_coresets_disjoint(
+        coresets=pruned_coresets,
+    ).coresets
 
     logger.info("********************************************************************")
     logger.info("***** Phase 2 of algorithm: Call clones from clonal signatures *****")
@@ -1015,7 +1004,6 @@ def _clone_calling_algorithm(
                 _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=1,  # Again, there is no homoplasy, so we can set it to 1.
                 _coreset_dealiasing_step__co_occurrence_cutoff=_coreset_dealiasing_step__co_occurrence_cutoff,  # Technically, there should be no aliasing since that's how we found the progenitor_intbc_set.
                 min_cells_assigned=recursive_min_cells_assigned,  # OK - we allow for a smaller value to recover smaller subclones.
-                _coreset_disjointing_step__make_disjoint=_coreset_disjointing_step__make_disjoint,  # Doesn't matter - there should be no homoplasy at this point.
                 _final_cell_assignment_step__min_overlap_for_assigning_cellbc=1,  # Since there is no homoplasy eny more, can set it to 1.
                 _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set=_call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set,  # OK? Can consider lowering this.
                 min_intbc_fraction=min_intbc_fraction,  # OK.
