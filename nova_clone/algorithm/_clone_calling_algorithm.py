@@ -245,7 +245,6 @@ def test_remove_empty_clones():
 
 
 def clone_calling_algorithm(
-    ##### Public parameters (defaults should work well on most datasets) #####
     # Phase 1 parameters
     intbc_table_per_sample: Dict[str, pd.DataFrame],
     min_intbc_umi_count: int = 10,
