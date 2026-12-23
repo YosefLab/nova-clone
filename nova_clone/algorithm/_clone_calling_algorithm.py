@@ -26,7 +26,6 @@ from ._keep_reliable_edges import keep_reliable_edges
 from ._make_coresets_disjoint import *
 from ._prune_coresets import prune_coresets
 from ._prune_custom_intbcs import prune_custom_intbcs
-from ._prune_likely_homoplastic_intbcs import prune_likely_homoplastic_intbcs
 from ._prune_likely_sequencing_errors import prune_likely_sequencing_errors
 from ._prune_low_cellbc_count_intbcs import prune_low_cellbc_count_intbcs
 from ._prune_low_umi_count_intbcs import prune_low_umi_count_intbcs
@@ -266,7 +265,6 @@ def clone_calling_algorithm(
     verbose: bool = True,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
-    _homoplastic_pruning_step__p_max_cutoff: float = 0.5,
     _reliable_edges_step__ratio_cutoff: float = 0.5,
     _preliminary_coreset_building_step__min_coreset_size: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _preliminary_coreset_building_step__min_overlap_for_merging_coresets: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
@@ -378,14 +376,6 @@ def clone_calling_algorithm(
             (i.e. higher recall, lower precision). The default value is 0.5;
             we do not recommend the user to change this value, hence we have
             made it a private parameter.
-        _homoplastic_pruning_step__p_max_cutoff: This determines how homoplastic
-            intBCs are found. Homoplastic intBCs appear in multiple clones and
-            therefore may not co-occurr with any other intBC at high
-            probability. This p_max_cutoff argument specifies that we consider
-            an intBC `x` to be homoplastic if p_max_cutoff > max_y p(y | x).
-            Thus, setting this argument to 0 bypasses this step. The default
-            value is 0.5; we do not recommend the user to change this value,
-            hence we have made it a private parameter.
         _reliable_edges_step__ratio_cutoff: We say that an edge in the intBC
             graph is "reliable" if we are very certain that there exists one
             and only one clone in which its two intBCs are integrations.
@@ -479,7 +469,6 @@ def clone_calling_algorithm(
             recover_single_intbc_clones=recover_single_intbc_clones,
             algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
             _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,
-            _homoplastic_pruning_step__p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
             _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,
             _preliminary_coreset_building_step__min_coreset_size=_preliminary_coreset_building_step__min_coreset_size,
             _preliminary_coreset_building_step__min_overlap_for_merging_coresets=_preliminary_coreset_building_step__min_overlap_for_merging_coresets,
@@ -749,7 +738,6 @@ def _clone_calling_algorithm(
     algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
-    _homoplastic_pruning_step__p_max_cutoff: float = 0.5,
     _reliable_edges_step__ratio_cutoff: float = 0.5,
     _preliminary_coreset_building_step__min_coreset_size: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _preliminary_coreset_building_step__min_overlap_for_merging_coresets: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
@@ -779,7 +767,6 @@ def _clone_calling_algorithm(
         # skipped, because it discards single-intBC clones. The user has acknowledged
         # the limitations of recovering clones with weaker statistical support, and will
         # check the post-QC plots closely.
-        _homoplastic_pruning_step__p_max_cutoff = -1
 
     if min_intbc_cellbc_count > min_cells_assigned:
         raise ValueError(
@@ -880,23 +867,6 @@ def _clone_calling_algorithm(
     pruned_sequencing_errors = (
         prune_likely_sequencing_errors_return.sequencing_errors_and_originals
     )
-
-    # Prune intBCs with p_max too low.
-    # This gets rid of highly homoplastic intBCs.
-    prune_likely_homoplastic_intbcs__res_dict = prune_likely_homoplastic_intbcs(
-        intbc_graph=intbc_graph,
-        p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
-    )
-    qc__after__prune_likely_homoplastic_intbcs(
-        intbc_table_per_sample=intbc_table_per_sample,
-        intbcs_before_pruning=set(intbc_graph[1]),
-        pruned_intbcs=prune_likely_homoplastic_intbcs__res_dict.homoplastic_intbcs_filtered,
-        p_max_cutoff=_homoplastic_pruning_step__p_max_cutoff,
-        p_max_list=prune_likely_homoplastic_intbcs__res_dict.p_max_list,
-        recover_single_intbc_clones=recover_single_intbc_clones,
-        algorithm_qc_plots_dir=algorithm_qc_plots_dir,
-    )
-    intbc_graph = prune_likely_homoplastic_intbcs__res_dict.intbc_graph
 
     # Keep reliable edges only
     qc__before__keep_reliable_edges(
@@ -1144,7 +1114,6 @@ def _clone_calling_algorithm(
                 min_intbc_cellbc_count=min_intbc_cellbc_count,  # OK
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
-                _homoplastic_pruning_step__p_max_cutoff=-1,  # Technically not needed since recover_single_intbc_clones will force it to -1 anyway.
                 _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,  # OK (still need it)
                 _preliminary_coreset_building_step__min_coreset_size=1,  # Since there is no homoplasy eny more, can set it to 1.
                 _preliminary_coreset_building_step__min_overlap_for_merging_coresets=1,  # Basically, we are just looking for connected components at this point.
