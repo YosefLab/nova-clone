@@ -262,8 +262,6 @@ def clone_calling_algorithm(
     recursive_min_fraction_uniquely_mapped_cells_to_recurse: float = 0.7,
     recursive_min_cells_assigned: int = 10,
     verbose: bool = True,
-    ##### Private parameters (we do not expect the user to ever have to change these) #####
-    _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
 ) -> CloneCallingAlgorithmReturnType:
     """
     Args:
@@ -352,14 +350,6 @@ def clone_calling_algorithm(
             parameter settings of NovaClone. E.g. we will plot the
             edit distance distribution -- our recommendation is to set the
             edit_distance_cutoff to exclude the left mode of the distribution.
-        _coreset_dealiasing_step__min_overlap_for_assigning_cell: After we
-            compute the preliminary coresets, it is possible that two of these
-            refer to the same clone. Because of this, we map cellBCs to
-            preliminary coresets to determine which coresets are aliased. To
-            map a cellBC to a coreset, we require that this number of intBCs
-            overlap with the coreset. This is a private parameter not exposed
-            to the user. Please do not use it. The only reason it is here is
-            because it is relaxed in the recursive call of the algorithm.
 
     Returns:
         A `results` NamedTuple of type CloneCallingAlgorithmReturnType, which contains
@@ -392,7 +382,6 @@ def clone_calling_algorithm(
             recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
             recursive_min_cells_assigned=recursive_min_cells_assigned,
             algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
-            _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=_coreset_dealiasing_step__min_overlap_for_assigning_cellbc,
             min_intbc_cellbc_count_phase_2=min_intbc_cellbc_count_phase_2,
         )
 
@@ -597,7 +586,7 @@ def _clone_calling_algorithm(
     recursive_min_cells_assigned: int = 10,
     # algorithm QC plots for detecting issues with algorithm parameters
     algorithm_qc_plots_dir: Optional[str] = None,
-    ##### Private parameters (we do not expect the user to ever have to change these) #####
+    ##### Private parameters #####
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _validate_inputs: bool = True, # Private parameter. Recursive calls skip re-validation.
 ) -> CloneCallingAlgorithmReturnType:
