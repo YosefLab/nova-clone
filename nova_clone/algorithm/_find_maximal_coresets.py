@@ -292,6 +292,7 @@ def test_merge_coresets():
     res = merge_coresets(
         elements=["a", "b", "c", "d", "e"],
         coresets=coresets_test,
+        min_overlap_for_merging_coresets=2,
     )
     assert res == [{"a"}, {"a", "b", "c", "d", "e"}]
     coresets_test = [
@@ -302,6 +303,13 @@ def test_merge_coresets():
     res = merge_coresets(
         elements=["a", "b", "c", "d", "e", "f"],
         coresets=coresets_test,
+        min_overlap_for_merging_coresets=3,
+    )
+    assert res == coresets_test
+    res = merge_coresets(
+        elements=["a", "b", "c", "d", "e", "f"],
+        coresets=coresets_test,
+        min_overlap_for_merging_coresets=2,
     )
     assert res == [{"a", "b", "c", "d"}, {"d", "e", "f"}]
     res = merge_coresets(
@@ -378,3 +386,38 @@ def find_maximal_coresets(
     logger.info(f"Done with find_maximal_coresets! Total time: {total_time}")
 
     return res
+
+
+def test_find_maximal_coresets():
+    graph = (
+        {
+            "1": {"2": 10, "6": 10},
+            "2": {"1": 10, "3": 10, "4": 10, "5": 10, "6": 10},
+            "3": {"2": 10, "4": 10, "5": 10},
+            "4": {"2": 10, "3": 10, "5": 10},
+            "5": {"2": 10, "3": 10, "4": 10},
+            "6": {"1": 10, "2": 10},
+        },
+        {
+            "1": 100,
+            "2": 100,
+            "3": 100,
+            "4": 100,
+            "5": 100,
+            "6": 100,
+        },
+    )
+    coresets = find_maximal_coresets(
+        graph=graph,
+        min_overlap_for_merging_coresets=2,
+    ).maximal_coresets
+    assert coresets == [{"1", "2", "6"}, {"2", "3", "4", "5"}]
+    coresets = find_maximal_coresets(
+        graph=graph,
+    ).maximal_coresets
+    assert coresets == [{"1", "2", "6"}, {"2", "3", "4", "5"}]
+    coresets = find_maximal_coresets(
+        graph=graph,
+        min_overlap_for_merging_coresets=1,
+    ).maximal_coresets
+    assert coresets == [{"1", "2", "3", "4", "5", "6"}]
