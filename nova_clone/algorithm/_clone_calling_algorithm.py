@@ -262,7 +262,6 @@ def clone_calling_algorithm(
     recursive_min_cells_assigned: int = 10,
     verbose: bool = True,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
-    _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
     _reliable_edges_step__ratio_cutoff: float = 0.5,
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__co_occurrence_cutoff: float = 0.5, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
@@ -349,16 +348,6 @@ def clone_calling_algorithm(
             parameter settings of NovaClone. E.g. we will plot the
             edit distance distribution -- our recommendation is to set the
             edit_distance_cutoff to exclude the left mode of the distribution.
-        _sequencing_error_pruning_step__co_occurrence_cutoff: This establishes
-            how frequently intBC `x` needs to co-occur with intBC `y` having a
-            similar sequence (as determined by the edit_distance_cutoff above)
-            to be considered a sequencing error. This frequency cutoff is as
-            follows: p(y | x) >= co_occurrence_cutoff. Thus, using a smaller
-            value for this argument detects more sequencing errors but also
-            risks discarding intBCs which are not actually sequencing errors
-            (i.e. higher recall, lower precision). The default value is 0.5;
-            we do not recommend the user to change this value, hence we have
-            made it a private parameter.
         _reliable_edges_step__ratio_cutoff: We say that an edge in the intBC
             graph is "reliable" if we are very certain that there exists one
             and only one clone in which its two intBCs are integrations.
@@ -432,7 +421,6 @@ def clone_calling_algorithm(
             recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
             recursive_min_cells_assigned=recursive_min_cells_assigned,
             algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
-            _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,
             _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,
             _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=_coreset_dealiasing_step__min_overlap_for_assigning_cellbc,
             _coreset_dealiasing_step__co_occurrence_cutoff=_coreset_dealiasing_step__co_occurrence_cutoff,
@@ -641,7 +629,6 @@ def _clone_calling_algorithm(
     # algorithm QC plots for detecting issues with algorithm parameters
     algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
-    _sequencing_error_pruning_step__co_occurrence_cutoff: float = 0.5,
     _reliable_edges_step__ratio_cutoff: float = 0.5,
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _coreset_dealiasing_step__co_occurrence_cutoff: float = 0.5, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
@@ -745,14 +732,14 @@ def _clone_calling_algorithm(
     prune_likely_sequencing_errors_return = prune_likely_sequencing_errors(
         intbc_graph=intbc_graph,
         edit_distance_cutoff=edit_distance_cutoff,  # noqa
-        co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,  # noqa
+        co_occurrence_cutoff=0.5,
     )
     qc__after__prune_likely_sequencing_errors(
         intbc_table_per_sample=intbc_table_per_sample,
         pruned_intbcs=prune_likely_sequencing_errors_return.sequencing_errors_filtered,
         edit_distance_cutoff=edit_distance_cutoff,
         algorithm_qc_plots_dir=algorithm_qc_plots_dir,
-        ratio=_sequencing_error_pruning_step__co_occurrence_cutoff,
+        ratio=0.5,
         edit_distances=prune_likely_sequencing_errors_return.edit_distances,
     )
     intbc_graph = prune_likely_sequencing_errors_return.intbc_graph
@@ -999,7 +986,6 @@ def _clone_calling_algorithm(
                 custom_intbc_filtering_function=custom_intbc_filtering_function,  # Doesn't matter (OK)
                 min_intbc_cellbc_count=min_intbc_cellbc_count,  # OK
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
-                _sequencing_error_pruning_step__co_occurrence_cutoff=_sequencing_error_pruning_step__co_occurrence_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _reliable_edges_step__ratio_cutoff=_reliable_edges_step__ratio_cutoff,  # OK (still need it)
                 _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=1,  # Again, there is no homoplasy, so we can set it to 1.
                 _coreset_dealiasing_step__co_occurrence_cutoff=_coreset_dealiasing_step__co_occurrence_cutoff,  # Technically, there should be no aliasing since that's how we found the progenitor_intbc_set.
