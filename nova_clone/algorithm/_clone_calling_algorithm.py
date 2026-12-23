@@ -263,7 +263,6 @@ def clone_calling_algorithm(
     verbose: bool = True,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
-    _final_cell_assignment_step__min_overlap_for_assigning_cellbc: int = 1, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set: Optional[int] = None, # Private parameter, not exposed to the user. Used for testing.
 ) -> CloneCallingAlgorithmReturnType:
     """
@@ -354,11 +353,6 @@ def clone_calling_algorithm(
             overlap with the coreset. This is a private parameter not exposed
             to the user. Please do not use it. The only reason it is here is
             because it is relaxed in the recursive call of the algorithm.
-        _final_cell_assignment_step__min_overlap_for_assigning_cellbc: To
-            map a cellBC to a coreset, we require that this number of intBCs
-            overlap with the coreset. This is a private parameter not exposed
-            to the user. Please do not use it. The only reason it is here is
-            because it is relaxed in the recursive call of the algorithm.
         _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set:
             After mapping all the cells to that clone, we can calculate the
             *full* intBC set for each clone (which goes beyond the coreset,
@@ -401,7 +395,6 @@ def clone_calling_algorithm(
             recursive_min_cells_assigned=recursive_min_cells_assigned,
             algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
             _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=_coreset_dealiasing_step__min_overlap_for_assigning_cellbc,
-            _final_cell_assignment_step__min_overlap_for_assigning_cellbc=_final_cell_assignment_step__min_overlap_for_assigning_cellbc,
             _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set=_call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set,
         )
 
@@ -607,7 +600,6 @@ def _clone_calling_algorithm(
     algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
-    _final_cell_assignment_step__min_overlap_for_assigning_cellbc: int = 1, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
     _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set: Optional[int] = None, # Private parameter, not exposed to the user. Used for testing.
     _validate_inputs: bool = True, # Private parameter. Recursive calls skip re-validation.
 ) -> CloneCallingAlgorithmReturnType:
@@ -770,7 +762,6 @@ def _clone_calling_algorithm(
         intbc_table_per_sample=original_intbc_table_per_sample,
         min_intbc_umi_count=min_intbc_umi_count,
         coresets=disjoint_coresets,
-        min_overlap_for_assigning_cellbc=_final_cell_assignment_step__min_overlap_for_assigning_cellbc,
         min_intbc_counts_for_adding_intbc_to_clone_intbc_set=_call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set,
         min_intbc_fraction_for_adding_to_clone_intbc_set=min_intbc_fraction,
         edit_distance_cutoff=edit_distance_cutoff_phase_2,
@@ -964,7 +955,6 @@ def _clone_calling_algorithm(
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=1,  # Again, there is no homoplasy, so we can set it to 1.
                 min_cells_assigned=recursive_min_cells_assigned,  # OK - we allow for a smaller value to recover smaller subclones.
-                _final_cell_assignment_step__min_overlap_for_assigning_cellbc=1,  # Since there is no homoplasy eny more, can set it to 1.
                 _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set=_call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set,  # OK? Can consider lowering this.
                 min_intbc_fraction=min_intbc_fraction,  # OK.
                 edit_distance_cutoff_phase_2=edit_distance_cutoff_phase_2,  # Doesn't actually matter since there are no sequencing errors at this point
@@ -1684,12 +1674,7 @@ def test_clone_calling_algorithm_single_intBC_clones__border_case():
     ["a", "c"]
     ["d"]
     After making the coresets disjoint, this leads to coresets ["b"], ["c"], ["d"];
-    - With a _final_cell_assignment_step__min_overlap_for_assigning_cellbc=1,
     the three clones remain, all doublets correctly identified.
-    - With a _final_cell_assignment_step__min_overlap_for_assigning_cellbc=2,
-    this should cause the ["b"] and ["c"] coresets to get no cells mapped (and thus drop off),
-    versus ["d"] does get them since it's a single-intBC clone. However, ["d"] gets `cellBC_doublet2`
-    mapped since it only overlaps in 1 intBC with the pruned coresets ["b"], ["c"].
     """
     ncells_per_clone = 100
     intbc_table = pd.DataFrame(
@@ -1736,19 +1721,5 @@ def test_clone_calling_algorithm_single_intBC_clones__border_case():
             [f"sample1_cellBC_{i}" for i in range(ncells_per_clone)],
             [f"sample1_cellBC_{i}" for i in range(ncells_per_clone, 2 * ncells_per_clone)],
             [f"sample1_cellBC_{i}" for i in range(2 * ncells_per_clone, 3 * ncells_per_clone)],
-        ],
-    )
-
-    clone_call_2 = clone_calling_algorithm(
-        intbc_table_per_sample={"sample1": intbc_table},
-        edit_distance_cutoff=0,  # Turn off sequencing error correction
-        _final_cell_assignment_step__min_overlap_for_assigning_cellbc=2,
-        verbose=False,
-    ).clone_call
-
-    _check_are_clones(
-        clone_call=clone_call_2,
-        expected_clones=[
-            [f"sample1_cellBC_{i}" for i in range(2 * ncells_per_clone, 3 * ncells_per_clone)] + ["sample1_cellBC_doublet2"],
         ],
     )

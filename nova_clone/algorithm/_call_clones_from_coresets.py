@@ -36,7 +36,6 @@ def call_clones_from_coresets(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
     min_intbc_umi_count: int,
     coresets: List[Coreset[str]],
-    min_overlap_for_assigning_cellbc: int,
     min_intbc_counts_for_adding_intbc_to_clone_intbc_set: int,
     min_intbc_fraction_for_adding_to_clone_intbc_set: float,
     edit_distance_cutoff: int,
@@ -91,7 +90,7 @@ def call_clones_from_coresets(
     clone_sizes = defaultdict(int)
     for cell_idx, cell in enumerate(tqdm(cells)):
         clones_assigned = list(
-            np.where(overlap_matrix[cell_idx] >= min_overlap_for_assigning_cellbc)[0]
+            np.where(overlap_matrix[cell_idx] >= 1)[0]
         )
         clone_mapping[cell] = set(clones_assigned)
         if len(clones_assigned) == 1:
@@ -202,7 +201,6 @@ def test_call_clones_from_coresets():
         intbc_table_per_sample={"s0": intbc_table},
         min_intbc_umi_count=1,
         coresets=[{"A", "B"}, {"C"}],
-        min_overlap_for_assigning_cellbc=1,
         min_intbc_counts_for_adding_intbc_to_clone_intbc_set=1,
         min_intbc_fraction_for_adding_to_clone_intbc_set=0.0,
         edit_distance_cutoff=0,
@@ -314,7 +312,6 @@ def test_restrict_single_intbc_clones():
         intbc_table_per_sample={"s0": intbc_table},
         min_intbc_umi_count=1,
         coresets=coresets,
-        min_overlap_for_assigning_cellbc=1,
         min_intbc_counts_for_adding_intbc_to_clone_intbc_set=1,
         min_intbc_fraction_for_adding_to_clone_intbc_set=0.0,
         edit_distance_cutoff=0,
