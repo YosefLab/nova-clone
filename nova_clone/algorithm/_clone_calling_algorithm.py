@@ -252,9 +252,10 @@ def clone_calling_algorithm(
     custom_intbc_filtering_function: Callable[[str], bool] = lambda intbc: False,
     min_intbc_cellbc_count: int = 10,
     edit_distance_cutoff: int = 4,
-    # Phase 2 parameters
     min_cells_assigned: int = 10,
+    # Phase 2 parameters
     min_intbc_fraction: float = 0.05,
+    min_intbc_cellbc_count_phase_2: Optional[int] = None, # If `None`, defaults to `min_intbc_cellbc_count` value
     edit_distance_cutoff_phase_2: Optional[int] = None, # If `None`, defaults to `edit_distance_cutoff` value
     # Recursive step parameters
     recursive: bool = False,
@@ -263,7 +264,6 @@ def clone_calling_algorithm(
     verbose: bool = True,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
-    _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set: Optional[int] = None, # Private parameter, not exposed to the user. Used for testing.
 ) -> CloneCallingAlgorithmReturnType:
     """
     Args:
@@ -305,7 +305,14 @@ def clone_calling_algorithm(
             needed to include the intBC in the clone's intBC set. We set this
             to 5% by default to recover the intBC tail too. Set this to e.g.
             20% if you only wish to retain only high-frequency intBCs.
-       edit_distance_cutoff_phase_2: See description of parameter edit_distance_cutoff.
+        min_intbc_cellbc_count_phase_2:
+            After mapping all the cells to that clone, we can calculate the
+            *full* intBC set for each clone (which goes beyond the coreset,
+            i.e. it includes homoplastic intBCs). This argument specifies the
+            minimum number of cells in that clone containing the intBC which
+            are needed to include the intBC in that clone's final intBC set.
+            If `None` (default), this is set to `min_intbc_cellbc_count`.
+        edit_distance_cutoff_phase_2: See description of parameter edit_distance_cutoff.
             If `None` (default) this is set equal to edit_distance_cutoff. This should work
             well in most cases. Reasons for setting this value to something different than
             `edit_distance_cutoff` are (i) increase retention of intBCs after clone calling;
@@ -353,15 +360,6 @@ def clone_calling_algorithm(
             overlap with the coreset. This is a private parameter not exposed
             to the user. Please do not use it. The only reason it is here is
             because it is relaxed in the recursive call of the algorithm.
-        _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set:
-            After mapping all the cells to that clone, we can calculate the
-            *full* intBC set for each clone (which goes beyond the coreset,
-            i.e. it includes homoplastic intBCs). This argument specifies the
-            minimum number of cells in that clone containing the intBC which
-            are needed to include the intBC in that clone's final intBC set.
-            If `None` (default), this is set to `min_intbc_cellbc_count`.
-            This is a private parameter not exposed to the user. Please do not
-            use it. The only reason it is here is for testing purposes.
 
     Returns:
         A `results` NamedTuple of type CloneCallingAlgorithmReturnType, which contains
@@ -395,7 +393,7 @@ def clone_calling_algorithm(
             recursive_min_cells_assigned=recursive_min_cells_assigned,
             algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
             _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=_coreset_dealiasing_step__min_overlap_for_assigning_cellbc,
-            _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set=_call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set,
+            min_intbc_cellbc_count_phase_2=min_intbc_cellbc_count_phase_2,
         )
 
 
@@ -588,9 +586,10 @@ def _clone_calling_algorithm(
     custom_intbc_filtering_function: Callable[[str], bool] = lambda intbc: False,
     min_intbc_cellbc_count: int = 10,
     edit_distance_cutoff: int = 4,
-    # Phase 2 parameters
     min_cells_assigned: int = 10,
+    # Phase 2 parameters
     min_intbc_fraction: float = 0.05,
+    min_intbc_cellbc_count_phase_2: Optional[int] = None, # If `None`, defaults to `min_intbc_cellbc_count` value
     edit_distance_cutoff_phase_2: Optional[int] = None, # If `None`, defaults to `edit_distance_cutoff` value
     # Recursive step parameters
     recursive: bool = False,
@@ -600,7 +599,6 @@ def _clone_calling_algorithm(
     algorithm_qc_plots_dir: Optional[str] = None,
     ##### Private parameters (we do not expect the user to ever have to change these) #####
     _coreset_dealiasing_step__min_overlap_for_assigning_cellbc: int = 2, # Private parameter, not exposed to the user. Used for the recursive call of the algorithm.
-    _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set: Optional[int] = None, # Private parameter, not exposed to the user. Used for testing.
     _validate_inputs: bool = True, # Private parameter. Recursive calls skip re-validation.
 ) -> CloneCallingAlgorithmReturnType:
     """Implementation of clone_calling_algorithm (logging handled by the public wrapper)."""
@@ -611,8 +609,8 @@ def _clone_calling_algorithm(
     if edit_distance_cutoff_phase_2 is None:
         edit_distance_cutoff_phase_2 = edit_distance_cutoff
 
-    if _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set is None:
-        _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set = min_intbc_cellbc_count
+    if min_intbc_cellbc_count_phase_2 is None:
+        min_intbc_cellbc_count_phase_2 = min_intbc_cellbc_count
 
     if min_intbc_cellbc_count > min_cells_assigned:
         raise ValueError(
@@ -762,7 +760,7 @@ def _clone_calling_algorithm(
         intbc_table_per_sample=original_intbc_table_per_sample,
         min_intbc_umi_count=min_intbc_umi_count,
         coresets=disjoint_coresets,
-        min_intbc_counts_for_adding_intbc_to_clone_intbc_set=_call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set,
+        min_intbc_counts_for_adding_intbc_to_clone_intbc_set=min_intbc_cellbc_count_phase_2,
         min_intbc_fraction_for_adding_to_clone_intbc_set=min_intbc_fraction,
         edit_distance_cutoff=edit_distance_cutoff_phase_2,
         custom_intbc_filtering_function=custom_intbc_filtering_function,
@@ -955,7 +953,7 @@ def _clone_calling_algorithm(
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _coreset_dealiasing_step__min_overlap_for_assigning_cellbc=1,  # Again, there is no homoplasy, so we can set it to 1.
                 min_cells_assigned=recursive_min_cells_assigned,  # OK - we allow for a smaller value to recover smaller subclones.
-                _call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set=_call_clones_from_coresets_step__min_intbc_counts_for_adding_intbc_to_clone_intbc_set,  # OK? Can consider lowering this.
+                min_intbc_cellbc_count_phase_2=min_intbc_cellbc_count_phase_2,  # OK? Can consider lowering this.
                 min_intbc_fraction=min_intbc_fraction,  # OK.
                 edit_distance_cutoff_phase_2=edit_distance_cutoff_phase_2,  # Doesn't actually matter since there are no sequencing errors at this point
                 recursive=True,
