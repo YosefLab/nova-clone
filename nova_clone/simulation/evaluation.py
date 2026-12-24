@@ -41,6 +41,8 @@ def run_synthetic_data_creation_for_eval(
         alpha=alpha,
         decay_speed=decay_speed,
         homoplasy_sigma=homoplasy_sigma,
+        single_intbc_superclone_prob=0.1,  # ~1 single-intBC clone per 10 clones; others as before (min_barcodes_per_generation default 10)
+        min_barcodes_per_generation=3,  # ~8-16 intBCs per clone (median 12); was the default 10 (~42)
     )
     synthetic_data = {k: v for k, v in synthetic_data.items() if k in ['final_cell_clone', 'clones_barcodes', 'each_subclone_barcodes', 'counts_missing_data','subtree_combinations','clone_cells_dict']}
     time_end = time.time()
@@ -73,6 +75,8 @@ def run_model_for_eval(
             {"sample0": synthetic_data["counts_missing_data"]},
             recursive=False,
             edit_distance_cutoff=2, ### 2 instead of default 4 because of simulation with 4 bases long barcodes.
+            recover_single_intbc_clones=True,
+            verbose=False
         )
         recursive_clone_calling_results = None
         clone_calling_results = clone_calling_results.clone_call
@@ -82,6 +86,8 @@ def run_model_for_eval(
             {"sample0": synthetic_data["counts_missing_data"]},
             recursive=True,
             edit_distance_cutoff=2,
+            recover_single_intbc_clones=True,
+            verbose=False
         )
         recursive_clone_calling_results = clone_calling_results.recursive_clone_call
         clone_calling_results = clone_calling_results.clone_call
@@ -89,6 +95,7 @@ def run_model_for_eval(
         clone_calling_results = call_lineage_groups(
             intbc_table_per_sample={"sample0": synthetic_data["counts_missing_data"]},
             min_intbc_umi_count=10,
+            min_umi_per_cell=1,
         )
         recursive_clone_calling_results = None
     elif model_name == "one_large_clone__2025_05_12_v2":
@@ -115,14 +122,14 @@ def run_model_for_eval(
         clone_calling_results = clone_calling_jaccard_hierarchical_by_intBC(
             input_df=synthetic_data["counts_missing_data"],
             umi_threshold=10, #min_intbc_umi_count
-            min_ibtbc_per_clone=2, #_preliminary_coreset_building_step__min_coreset_size
+            min_ibtbc_per_clone=1, #_preliminary_coreset_building_step__min_coreset_size
             min_cells_per_clone=10, #min_cells_assigned
             min_cells_with_intBC=10, #min_intbc_cellbc_count=10
             # Jaccard-specific (no NovaClone counterpart), tuned at the default regime (homoplasy sigma 0.5) with
             # tune_jaccard.py (jobs/tune_at_sigma.py 0.5). Tuned at sigma 0 it was single linkage, before that
             # ratio_dendrogram=0.9 with complete linkage on the rows of the distance matrix
             ratio_dendrogram=0.95,
-            method_linkage="average",
+            method_linkage="single",
             linkage_on_distances=True,
         )
         clone_calling_results = CloneCallType(
@@ -141,7 +148,7 @@ def run_model_for_eval(
             min_cells_with_intBC=10, #min_intbc_cellbc_count=10
             # HDBSCAN-specific (no NovaClone counterpart), tuned at the default regime with tune_hdbscan.py
             # (was 30, tuned for the previous simulations with 15 barcodes per generation)
-            min_samples=15,
+            min_samples=5,
             cluster_selection_method="eom",
         )
         clone_calling_results = CloneCallType(

@@ -154,6 +154,11 @@ def calculate_number_of_barcodes_per_superclone(
                 for _ in range(max_barcodes_per_clone):
                     if random.random() < integration_ratio:
                         current_number_integations += 1
+                while generation == 0 and current_number_integations == 0:
+                    # root clone must have at least 1 intBC, otherwise its cells carry no intBCs
+                    for _ in range(max_barcodes_per_clone):
+                        if random.random() < integration_ratio:
+                            current_number_integations += 1
             elif sample_or_deterministic == "deterministic":
                 current_number_integations = round(max_barcodes_per_clone * integration_ratio)
             else:
@@ -212,10 +217,14 @@ def remove_silenced_barcodes(
     Returns:
         list of un-silenced barcodes
     """
+    barcodes_before_silencing = list(barcodes)
     for i in range(len(barcodes)):
         if random.random() < percentage_of_barcodes_silenced_per_clone:
             barcodes[i] = None
-    return [barcode for barcode in barcodes if barcode is not None]
+    barcodes_after_silencing = [barcode for barcode in barcodes if barcode is not None]
+    if len(barcodes_after_silencing) == 0:
+        return barcodes_before_silencing
+    return barcodes_after_silencing
     
 
 class CloneNode:
@@ -275,6 +284,7 @@ class SuperClone:
         percentage_of_barcodes_silenced_total: int = 0.1,
         minP: float = 0.1,
         maxP: float = 0.9,
+        single_intbc_superclone_prob: float = 0.0,
     ):
         self._superclone_number = superclone_number
         self._number_of_generations = number_of_generations
@@ -298,6 +308,9 @@ class SuperClone:
             maxP=self.maxP,
             sample_or_deterministic="sample",
         )
+        if single_intbc_superclone_prob > 0 and random.random() < single_intbc_superclone_prob:
+            # single-intBC superclone: root gets 1 intBC and no clone below it adds new intBCs
+            self.clones_barcodes_numbers = [1] + [0] * (len(self.clones_barcodes_numbers) - 1)
         self.current_clone_index = 0
         self.percentage_of_barcodes_silenced_total = percentage_of_barcodes_silenced_total
         self.percentage_of_barcodes_silenced_per_clone = calculate_epigenetic_silencing_barcodes_perc(
