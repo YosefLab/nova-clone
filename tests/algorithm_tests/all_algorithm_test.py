@@ -9,7 +9,6 @@ from nova_clone.algorithm._keep_reliable_edges import *
 from nova_clone.algorithm._make_coresets_disjoint import *
 from nova_clone.algorithm._prune_coresets import *
 from nova_clone.algorithm._prune_custom_intbcs import *
-from nova_clone.algorithm._prune_likely_homoplastic_intbcs import *
 from nova_clone.algorithm._prune_likely_sequencing_errors import *
 from nova_clone.algorithm._prune_low_cellbc_count_intbcs import *
 from nova_clone.algorithm._prune_low_umi_count_intbcs import *
@@ -191,3 +190,53 @@ def test_recursive_clone_call_when_clone_intbc_graph_starts_disconnected(monkeyp
         {"L1", "L2", "L3", "S1", "S2", "S3"}
     ]
     assert list(res.recursive_clone_call_integration_hierarchy.keys()) == ["clone_0"]
+
+
+def test_recursive_clone_call_merges_coresets_that_share_one_intbc():
+    """
+    After progenitor intBCs are removed, recursive coreset merging must use
+    overlap 1. Otherwise two residual cliques that share one intBC stay
+    separate, recursive dealiasing drops one of them, and a later subclone
+    split is lost.
+    """
+    rows = []
+    for prefix, n, intbcs in [
+        ("L1_", 40, ["P1", "P2", "A", "B", "C"]),
+        ("L2_", 40, ["P1", "P2", "C", "D", "E"]),
+        ("R_", 40, ["P1", "P2", "F", "G", "H"]),
+    ]:
+        for i in range(n):
+            for intbc in intbcs:
+                rows.append([f"{prefix}{i}", intbc, 40])
+    intbc_table = pd.DataFrame(rows, columns=["cellBC", "intBC", "UMI_count"])
+
+    res = clone_calling_algorithm(
+        intbc_table_per_sample={"s": intbc_table},
+        edit_distance_cutoff=0,
+        min_intbc_umi_count=1,
+        min_intbc_cellbc_count=10,
+        min_cells_assigned=10,
+        min_intbc_fraction=0.0,
+        recursive=True,
+        recursive_min_cells_assigned=10,
+        verbose=False,
+    )
+
+    assert res.clone_call.clone_intbc_sets == {
+        "clone_0": {"P1", "P2", "A", "B", "C", "D", "E", "F", "G", "H"}
+    }
+    assert res.recursive_clone_call_integration_hierarchy == {
+        "clone_0": (
+            {"P1", "P2"},
+            {
+                "clone_0": (
+                    {"C"},
+                    {
+                        "clone_0": ({"A", "B"}, None),
+                        "clone_1": ({"D", "E"}, None),
+                    },
+                ),
+                "clone_1": ({"F", "G", "H"}, None),
+            },
+        ),
+    }

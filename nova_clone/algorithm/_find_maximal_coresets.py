@@ -203,13 +203,16 @@ def test_find_maximum_cliques_over_all_nodes():
 def merge_coresets(
     elements: List[str],
     coresets: List[Set[str]],
-    min_overlap_for_merging_coresets: int,
+    min_overlap_for_merging_coresets: int = 2,
 ) -> List[Set[str]]:
     """
     Given a list of known coresets, return the maximal coresets.
 
     Maximal coresets are obtained by repeatedly merging any pair of cliques
     that intersect in at least `min_overlap_for_merging_coresets` elements.
+    The top-level clone call uses 2. Recursive calls use 1, because after
+    progenitor intBCs are removed there is no remaining homoplasy and the
+    coresets of a connected component should be merged.
     """
     coresets_original = coresets
     coresets = sorted([tuple(sorted(list(coreset))) for coreset in coresets])
@@ -340,44 +343,36 @@ def test_duplicate_single_intbcs():
 
 def find_maximal_coresets(
     graph: GraphType,
-    min_coreset_size: int,
-    min_overlap_for_merging_coresets: int,
-    recover_single_intbc_clones: bool = False,
+    min_overlap_for_merging_coresets: int = 2,
 ) -> FindMaximalCoresetsReturnType:
     """
     Find maximal coresets.
 
     Coresets are defined as follows:
-    - A k-clique for any k >= `min_coreset_size` is a coreset.
+    - A k-clique for any k >= 2 is a coreset.
+    - An isolated node is a coreset.
     - If two coresets intersect in at least `min_overlap_for_merging_coresets`
-        nodes, then their union is a coreset.
+      nodes, then their union is a coreset. The default is 2. Recursive clone
+      calling passes 1.
 
     A maximal coreset is a coreset that is not strictly contained in any larger
     coreset, using the above closure rules.
 
-    If `recover_single_intbc_clones`, then maximal coresets with just 1 intBC are
-    converted to a multiset with 2 intBCs (the same intBC twice).
+    Maximal coresets with just 1 intBC are converted to a multiset with 2 intBCs
+    (the same intBC twice). This simplifies downstream logic for mapping cells to clones
+    and de-aliasing coresets.
     """
-    if recover_single_intbc_clones and min_coreset_size != 1:
-        raise ValueError(
-            f"You are trying to recover_single_intbc_clones; this requires `min_coreset_size=1`."
-        )
     st = time.time()
     logger.info("Going to find_maximal_coresets ...")
 
     coresets = find_maximum_cliques_over_all_nodes(graph)
-    # Throw away singletons, since we need a k-clique with
-    # k >= min_coreset_size for a coreset.
-    # (NOTE: When `recover_single_intbc_clones=True`, the `min_coreset_size` is 1, so this step is a no-op)
-    coresets = [coreset for coreset in coresets if len(coreset) >= min_coreset_size]
 
     maximal_coresets = merge_coresets(
         elements=graph[0].keys(),
         coresets=coresets,
         min_overlap_for_merging_coresets=min_overlap_for_merging_coresets,
     )
-    if recover_single_intbc_clones:
-        maximal_coresets = duplicate_single_intbcs(maximal_coresets)
+    maximal_coresets = duplicate_single_intbcs(maximal_coresets)
 
     total_time = time.time() - st
 
@@ -414,19 +409,15 @@ def test_find_maximal_coresets():
     )
     coresets = find_maximal_coresets(
         graph=graph,
-        min_coreset_size=3,
         min_overlap_for_merging_coresets=2,
     ).maximal_coresets
     assert coresets == [{"1", "2", "6"}, {"2", "3", "4", "5"}]
     coresets = find_maximal_coresets(
         graph=graph,
-        min_coreset_size=4,
-        min_overlap_for_merging_coresets=2,
     ).maximal_coresets
-    assert coresets == [{"2", "3", "4", "5"}]
+    assert coresets == [{"1", "2", "6"}, {"2", "3", "4", "5"}]
     coresets = find_maximal_coresets(
         graph=graph,
-        min_coreset_size=3,
         min_overlap_for_merging_coresets=1,
     ).maximal_coresets
     assert coresets == [{"1", "2", "3", "4", "5", "6"}]
