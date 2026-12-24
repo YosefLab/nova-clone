@@ -268,6 +268,8 @@ def run_synthetic_data_creation(
     minP: float = 0.1,
     maxP: float = 0.9,
     homoplasy_sigma: float = 0.0,
+    single_intbc_superclone_prob: float = 0.0,
+
 ) -> None:
     """
     Run the synthetic data creation pipeline
@@ -322,6 +324,7 @@ def run_synthetic_data_creation(
             total_barcodes_per_superclone=total_barcodes_per_superclone,
             minP=minP,
             maxP=maxP,
+            single_intbc_superclone_prob=single_intbc_superclone_prob,
         )
         tree = new_superclone.generate_tree()
         creating_tree.print_clone_tree(tree)
