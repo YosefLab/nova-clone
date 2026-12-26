@@ -8,6 +8,7 @@ benchmarking.
 import logging
 import os
 import sys
+from contextlib import nullcontext
 from copy import deepcopy
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -74,9 +75,9 @@ def eval_function_on_all_repetitions(
     eval_function_name,
     eval_function_module,
     cache_dir,
-    num_processes,
+    pool,
 ):
-    if num_processes == 1:
+    if pool is None:
         metric_values = []
         for repetition in repetitions:
             print(f"***** Running repetition {repetition}... *****")
@@ -89,23 +90,20 @@ def eval_function_on_all_repetitions(
                 )
             )
     else:
-        # Use multiprocessing Pool to parallelize the execution
-        with multiprocessing.Pool(processes=num_processes) as pool:
-            # Pass the function and arguments to the pool's map function
-            metric_values = pool.starmap(
-                _worker,
-                [
-                    (
-                        regime_args_list,
-                        model_name,
-                        metric_name,
-                        repetition,
-                        eval_function,
-                        cache_dir,
-                    )
-                    for repetition in repetitions
-                ],
-            )
+        metric_values = pool.starmap(
+            _worker,
+            [
+                (
+                    regime_args_list,
+                    model_name,
+                    metric_name,
+                    repetition,
+                    eval_function,
+                    cache_dir,
+                )
+                for repetition in repetitions
+            ],
+        )
 
     return metric_values
 
@@ -401,7 +399,10 @@ def slice_benchmark(
         * len(model_names)
         * len(metric_names)
     )
-    with tqdm(
+    use_pool = num_processes > 1 and not just_return_regimes_and_do_not_run
+    with (
+        multiprocessing.Pool(processes=num_processes) if use_pool else nullcontext()
+    ) as pool, tqdm(
         total=total,
         disable=not use_tqdm,
         miniters=int(total / 100),
@@ -455,7 +456,7 @@ def slice_benchmark(
                                 eval_function_name=eval_function.__name__,
                                 eval_function_module=eval_function.__module__,
                                 cache_dir=cache_dir,
-                                num_processes=num_processes,
+                                pool=pool,
                             )
                             results += [
                                 [context_id]
