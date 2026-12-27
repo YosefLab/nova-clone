@@ -134,8 +134,8 @@ def clone_calling_algorithm(
             histogram of UMI counts across all (cellBC, intBC) pairs (rows in the input table) and
             use the leftmost mode (in case the count distribution is multi-modal) or a low quantile
             (otherwise).
-        min_clone_size: Size of the smallest clones you wish to recover. By default 10. If you only
-            are only interested in larger clones, raise `min_clone_size`. Lowering `min_clone_size`
+        min_clone_size: Size of the smallest clones you wish to recover. By default 10. If you are
+            only interested in larger clones, raise `min_clone_size`. Lowering `min_clone_size`
             will recover smaller clones but the statistical guarantees on NovaClone's precision
             weaken, so make sure to look closely at the QC plots.
         edit_distance_cutoff: Edit distance cutoff. E.g. if you expect there to exist sequencing
