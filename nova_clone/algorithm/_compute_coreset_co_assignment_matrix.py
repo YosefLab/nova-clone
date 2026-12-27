@@ -11,7 +11,7 @@ from multiset import Multiset
 import numpy as np
 
 from ._types import *
-from ._utils import _cell_coreset_overlap
+from ._utils import _cell_coreset_overlaps
 
 from ._logging import logger, tqdm
 
@@ -45,21 +45,21 @@ def compute_coreset_co_assignment_matrix(
     """
     st = time.time()
     logger.info("Going to compute_coreset_co_assignment_matrix ...")
+    if min_overlap_for_assigning_cellbc < 1:
+        raise ValueError(
+            f"min_overlap_for_assigning_cellbc should be at least 1, but is {min_overlap_for_assigning_cellbc}."
+        )
     num_coresets = len(coresets)
     res = np.zeros(shape=(num_coresets, num_coresets))
-    for cell, cell_intbc_set in tqdm(cellbc_intbc_sets.items()):
-        coresets_assigned = []
-        for coreset_idx, coreset in enumerate(coresets):
-            overlap = _cell_coreset_overlap(cell_intbc_set, coreset)
-            if overlap >= min_overlap_for_assigning_cellbc:
-                coresets_assigned.append(coreset_idx)
-        for coreset_idx_1 in coresets_assigned:
-            for coreset_idx_2 in coresets_assigned:
-                if coreset_idx_1 < coreset_idx_2:
-                    res[coreset_idx_1, coreset_idx_2] += 1
-                    res[coreset_idx_2, coreset_idx_1] += 1
-                elif coreset_idx_1 == coreset_idx_2:
-                    res[coreset_idx_1, coreset_idx_2] += 1
+    cell_coreset_overlaps = _cell_coreset_overlaps(cellbc_intbc_sets, coresets)
+    for overlaps in tqdm(cell_coreset_overlaps.values()):
+        coresets_assigned = [
+            coreset_idx
+            for coreset_idx, overlap in overlaps.items()
+            if overlap >= min_overlap_for_assigning_cellbc
+        ]
+        if coresets_assigned:
+            res[np.ix_(coresets_assigned, coresets_assigned)] += 1
     total_time = time.time() - st
     res = ComputeCoresetCoAssignmentMatrixReturnType(
         coreset_co_assignment_matrix=res,

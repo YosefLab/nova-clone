@@ -7,7 +7,6 @@ The main function exposed by this module is `call_clones_from_coresets`.
 import time
 
 import editdistance
-import numpy as np
 import pandas as pd
 
 from ._compute_cellbc_vs_coreset_overlap_matrix import (
@@ -70,17 +69,17 @@ def call_clones_from_coresets(
         intbc_table_per_sample=intbc_table_per_sample,
     )
 
-    cellbc_vs_coreset_overlap_matrix = compute_cellbc_vs_coreset_overlap_matrix(  # We MUST prune low-count UMIs before doing this! Else the background RNA will mess it up. In constrast, it's OK to not have discarded sequencing errors (bc they are not in the coresets anyway) nor homoplastic intBCs (because they are also not in the coresets anyway). Sequencing errors and homoplastic intBCs will be recovered de-novo.
+    if min_overlap_for_assigning_cellbc < 1:
+        raise ValueError(
+            f"min_overlap_for_assigning_cellbc should be at least 1, but is {min_overlap_for_assigning_cellbc}."
+        )
+    cellbc_vs_coreset_overlaps = compute_cellbc_vs_coreset_overlap_matrix(  # We MUST prune low-count UMIs before doing this! Else the background RNA will mess it up. In constrast, it's OK to not have discarded sequencing errors (bc they are not in the coresets anyway) nor homoplastic intBCs (because they are also not in the coresets anyway). Sequencing errors and homoplastic intBCs will be recovered de-novo.
         cellbc_intbc_sets=cell_intbc_sets,
         coresets=coresets,
-    ).cellbc_vs_coreset_overlap_matrix
+    ).cellbc_vs_coreset_overlaps
 
     cells = sorted(list(cell_intbc_sets.keys()))
-    num_clones = cellbc_vs_coreset_overlap_matrix.shape[1]
-    num_cells = cellbc_vs_coreset_overlap_matrix.shape[0]
-    assert len(cells) == num_cells
-    # Use a numpy view for assignment to avoid per-cell pandas Series overhead.
-    overlap_matrix = cellbc_vs_coreset_overlap_matrix.to_numpy()
+    num_clones = len(coresets)
 
     # First compute clone_intbc_counts by using the confidently mapped cells.
     clone_intbc_counts = {
@@ -89,9 +88,11 @@ def call_clones_from_coresets(
     clone_mapping = {cell: {} for cell in cell_intbc_sets}
     clone_to_cells_mapping = {clone_idx: set() for clone_idx in range(num_clones)}
     clone_sizes = defaultdict(int)
-    for cell_idx, cell in enumerate(tqdm(cells)):
-        clones_assigned = list(
-            np.where(overlap_matrix[cell_idx] >= min_overlap_for_assigning_cellbc)[0]
+    for cell in tqdm(cells):
+        clones_assigned = sorted(
+            clone_idx
+            for clone_idx, overlap in cellbc_vs_coreset_overlaps[cell].items()
+            if overlap >= min_overlap_for_assigning_cellbc
         )
         clone_mapping[cell] = set(clones_assigned)
         if len(clones_assigned) == 1:
