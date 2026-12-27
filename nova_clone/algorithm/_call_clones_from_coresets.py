@@ -40,6 +40,7 @@ def call_clones_from_coresets(
     min_intbc_fraction_for_adding_to_clone_intbc_set: float,
     edit_distance_cutoff: int,
     custom_intbc_filtering_function: str,
+    min_overlap_for_assigning_cellbc: int = 1,
     validate: bool = True,
 ) -> CallClonesFromCoresetsReturnType:
     """
@@ -90,7 +91,7 @@ def call_clones_from_coresets(
     clone_sizes = defaultdict(int)
     for cell_idx, cell in enumerate(tqdm(cells)):
         clones_assigned = list(
-            np.where(overlap_matrix[cell_idx] >= 1)[0]
+            np.where(overlap_matrix[cell_idx] >= min_overlap_for_assigning_cellbc)[0]
         )
         clone_mapping[cell] = set(clones_assigned)
         if len(clones_assigned) == 1:
@@ -107,8 +108,9 @@ def call_clones_from_coresets(
     for clone_idx in tqdm(range(num_clones)):
         clone_size = clone_sizes[clone_idx]
         kept_intbcs = []
+        # Ties are broken by intBC so the result does not depend on set iteration order.
         intbc_counts = sorted(
-            clone_intbc_counts[clone_idx].items(), key=lambda x: -x[1]
+            clone_intbc_counts[clone_idx].items(), key=lambda x: (-x[1], x[0])
         )
         for intbc, counts in intbc_counts:
             if custom_intbc_filtering_function(intbc):
@@ -215,6 +217,29 @@ def test_call_clones_from_coresets():
     assert cc.clone_intbc_sets["clone_1"] == {"C"}
     assert cc.cell_intbc_sets[c1] == {"A", "B"}
     assert cc.cell_intbc_sets[c2] == {"C"}
+
+
+def test_call_clones_from_coresets_breaks_edit_distance_ties_by_intbc():
+    """
+    AAB and AAA are 1 edit apart and present in the same number of cells, so
+    only one of them can be kept. The alphabetically first one is kept,
+    regardless of the order in which they appear.
+    """
+    for intbc_order in [["AAB", "AAA"], ["AAA", "AAB"]]:
+        intbc_table = pd.DataFrame(
+            [[f"c{i}", intbc, 5] for i in range(3) for intbc in intbc_order + ["CCC"]],
+            columns=["cellBC", "intBC", "UMI_count"],
+        )
+        out = call_clones_from_coresets(
+            intbc_table_per_sample={"s0": intbc_table},
+            min_intbc_umi_count=1,
+            coresets=[{"CCC"}],
+            min_intbc_counts_for_adding_intbc_to_clone_intbc_set=1,
+            min_intbc_fraction_for_adding_to_clone_intbc_set=0.0,
+            edit_distance_cutoff=1,
+            custom_intbc_filtering_function=lambda intbc: False,
+        )
+        assert out.clone_call.clone_intbc_sets["clone_0"] == {"AAA", "CCC"}
 
 
 def restrict_single_intbc_clones(

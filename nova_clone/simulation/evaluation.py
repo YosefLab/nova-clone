@@ -121,7 +121,7 @@ def run_model_for_eval(
             input_df=synthetic_data["counts_missing_data"],
             umi_threshold=10, #min_intbc_umi_count
             min_ibtbc_per_clone=1, #_preliminary_coreset_building_step__min_coreset_size
-            min_cells_per_clone=10, #min_cells_assigned
+            min_cells_per_clone=10, #min_intbc_cellbc_count (also the min clone size)
             min_cells_with_intBC=10, #min_intbc_cellbc_count=10
             # Jaccard-specific (no NovaClone counterpart), tuned at the default regime (homoplasy sigma 0.5) with
             # tune_jaccard.py (jobs/tune_at_sigma.py 0.5). Tuned at sigma 0 it was single linkage, before that
@@ -142,7 +142,7 @@ def run_model_for_eval(
             df=synthetic_data["counts_missing_data"],
             min_UMIs=10,  # min_intbc_umi_count
             min_ibtbc_per_clone=2,
-            min_cell_cluster_size=10, #min_cells_assigned
+            min_cell_cluster_size=10, #min_intbc_cellbc_count (also the min clone size)
             min_cells_with_intBC=10, #min_intbc_cellbc_count=10
             # HDBSCAN-specific (no NovaClone counterpart), tuned at the default regime with tune_hdbscan.py
             # (was 30, tuned for the previous simulations with 15 barcodes per generation)

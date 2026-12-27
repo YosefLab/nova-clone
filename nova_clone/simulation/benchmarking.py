@@ -998,8 +998,10 @@ def compare_superclone_barcodes(
         jaccard similarity between all matching clones
     """
     if clones_type == 'clone':
-        clone_barcodes_input = {re.sub(r"_clone_\d+", "",k):v for k,v in clone_barcodes_input.items()}
-        clone_barcodes_input = {re.sub("super", "",k):v for k,v in clone_barcodes_input.items()}
+        superclone_barcodes_input = defaultdict(set)
+        for k, v in clone_barcodes_input.items():
+            superclone_barcodes_input[re.sub("super", "", re.sub(r"_clone_\d+", "", k))].update(v)
+        clone_barcodes_input = dict(superclone_barcodes_input)
         clone_to_cells_dict = edit_clone_to_cells_dict(clone_to_cells_dict)
     if clones_type == 'subclone':
         clone_barcodes_input = add_combined_subtree_sets(clone_barcodes_input, subtree_combinations)
@@ -1087,6 +1089,39 @@ def test_compare_superclone_barcodes():
         clone_to_cells_dict=clone_to_cells_dict,
     )   
     assert output == expected_output, f"Expected {expected_output}, but got {output}"
+
+
+def test_compare_superclone_barcodes_uses_union_of_subclone_barcodes():
+    clone_barcodes_input = {
+        'superclone_0_clone_0': ['bc_1', 'bc_2'],
+        'superclone_0_clone_1': ['bc_1', 'bc_2', 'bc_3'],
+        'superclone_0_clone_2': ['bc_1', 'bc_2', 'bc_4'],
+        'superclone_1_clone_0': ['bc_5', 'bc_6'],
+    }
+    clone_barcodes_output = {
+        'clone_a': ['bc_1', 'bc_2', 'bc_3', 'bc_4'],
+        'clone_b': ['bc_5', 'bc_6'],
+    }
+    matching_clones = {'clone_a': 'clone_0', 'clone_b': 'clone_1'}
+    clone_to_cells_dict = {
+        'superclone_0_clone_0': ['cell_1'],
+        'superclone_0_clone_1': ['cell_2'],
+        'superclone_0_clone_2': ['cell_3'],
+        'superclone_1_clone_0': ['cell_4'],
+    }
+    output = compare_superclone_barcodes(
+        clone_barcodes_input=clone_barcodes_input,
+        clone_barcodes_output=clone_barcodes_output,
+        matching_clones=matching_clones,
+        subtree_combinations=[],
+        clone_to_cells_dict=clone_to_cells_dict,
+    )
+    for clone_output, clone_input in matching_clones.items():
+        values = output["similarity_matrices_between_clones"][clone_output][clone_input]
+        assert values["precision"] == 1.0 and values["recall"] == 1.0, values
+        values_weighted = output["similarity_matrices_between_clones_weighted"][clone_output][clone_input]
+        assert values_weighted["precision"] == 1.0 and values_weighted["recall"] == 1.0, values_weighted
+
 
 def subclonal_cells_recovery_rate(
         output_cells_to_clones: Dict[CloneType, List[CellBCType]],

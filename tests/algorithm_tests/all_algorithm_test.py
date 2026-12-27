@@ -6,7 +6,6 @@ from nova_clone.algorithm._compute_cellbc_vs_coreset_overlap_matrix import *
 from nova_clone.algorithm._compute_coreset_co_assignment_matrix import *
 from nova_clone.algorithm._find_maximal_coresets import *
 from nova_clone.algorithm._keep_reliable_edges import *
-from nova_clone.algorithm._make_coresets_disjoint import *
 from nova_clone.algorithm._prune_coresets import *
 from nova_clone.algorithm._prune_custom_intbcs import *
 from nova_clone.algorithm._prune_likely_sequencing_errors import *
@@ -47,9 +46,7 @@ def test_recursive_clone_call_does_not_resurrect_sequencing_errors_of_progenitor
         intbc_table_per_sample={"sample1": intbc_table},
         min_intbc_cellbc_count=1,
         edit_distance_cutoff=1,
-        min_cells_assigned=1,
         recursive=True,
-        recursive_min_cells_assigned=2,
         verbose=False,
     )
 
@@ -105,9 +102,7 @@ def test_recursive_clone_calling_algorithm_cellbc_collision_across_samples():
         },
         min_intbc_cellbc_count=1,
         edit_distance_cutoff=0,
-        min_cells_assigned=1,
         recursive=True,
-        recursive_min_cells_assigned=2,
         verbose=False,
     )
     clone_call = clone_call_namedtuple.clone_call
@@ -151,7 +146,7 @@ def test_recursive_clone_call_when_clone_intbc_graph_starts_disconnected(monkeyp
     """
     import nova_clone.algorithm._clone_calling_algorithm as clone_calling_module
 
-    original_clone_calling_algorithm = clone_calling_module.clone_calling_algorithm
+    original_clone_calling_algorithm = clone_calling_module._clone_calling_algorithm
     max_depth = 10
     depth = [0]
 
@@ -168,7 +163,7 @@ def test_recursive_clone_call_when_clone_intbc_graph_starts_disconnected(monkeyp
 
     monkeypatch.setattr(
         clone_calling_module,
-        "clone_calling_algorithm",
+        "_clone_calling_algorithm",
         depth_limited_clone_calling_algorithm,
     )
 
@@ -180,11 +175,11 @@ def test_recursive_clone_call_when_clone_intbc_graph_starts_disconnected(monkeyp
                 rows.append([f"{prefix}{i}", intbc, 40])
     intbc_table = pd.DataFrame(data=rows, columns=["cellBC", "intBC", "UMI_count"])
 
-    res = clone_calling_module.clone_calling_algorithm(
+    res = clone_calling_module._clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
         edit_distance_cutoff=0,
+        min_intbc_fraction=0.05,
         recursive=True,
-        verbose=False,
     )
     assert list(res.clone_call.clone_intbc_sets.values()) == [
         {"L1", "L2", "L3", "S1", "S2", "S3"}
@@ -215,10 +210,7 @@ def test_recursive_clone_call_merges_coresets_that_share_one_intbc():
         edit_distance_cutoff=0,
         min_intbc_umi_count=1,
         min_intbc_cellbc_count=10,
-        min_cells_assigned=10,
-        min_intbc_fraction=0.0,
         recursive=True,
-        recursive_min_cells_assigned=10,
         verbose=False,
     )
 

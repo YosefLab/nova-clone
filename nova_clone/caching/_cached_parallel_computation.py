@@ -61,7 +61,7 @@ def _get_parallel_func_caching_dir_aux(
 
     # To bind the parallel func call, we need to have all arguments specified.
     # Since the output dirs can be omitted, we just hackily assign them None.
-    # TODO: If the output dirs are passed as args, this fails due to a
+    # NOTE: If the output dirs are passed as args, this fails due to a
     # `TypeError: multiple values for argument`. The good news is that it fails
     # noisily, instead of causing a silent bug. So really not critical to
     # address right now.

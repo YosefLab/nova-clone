@@ -105,21 +105,15 @@ While we expect the default settings to work well on most datasets (as we show i
 
 ```
 def clone_calling_algorithm(
-    # Phase 1 parameters
+    # Input data
     intbc_table_per_sample: Dict[str, pd.DataFrame],
+    # Key parameters
     min_intbc_umi_count: int = 10,
     custom_intbc_filtering_function: Callable[[str], bool] = lambda intbc: False,
     min_intbc_cellbc_count: int = 10,
     edit_distance_cutoff: int = 4,
-    min_cells_assigned: int = 10,
-    # Phase 2 parameters
-    min_intbc_fraction: float = 0.05,
-    min_intbc_cellbc_count_phase_2: Optional[int] = None, # If `None`, defaults to `min_intbc_cellbc_count` value
-    edit_distance_cutoff_phase_2: Optional[int] = None, # If `None`, defaults to `edit_distance_cutoff` value
     # Recursive step parameters
     recursive: bool = False,
-    recursive_min_fraction_uniquely_mapped_cells_to_recurse: float = 0.7,
-    recursive_min_cells_assigned: int = 10,
     verbose: bool = True,
 ) -> CloneCallingAlgorithmReturnType:
     """
@@ -139,7 +133,10 @@ def clone_calling_algorithm(
         custom_intbc_filtering_function: IntBCs for which this function gives
             `True` will be discarded.
         min_intbc_cellbc_count: IntBCs appearing in less than this number of
-            cellBCs will be discarded.
+            cellBCs will be discarded. This is also the minimum clone size: coresets
+            with less than this number of mapped cells will be dropped (in the
+            recursive step too, i.e. it is also the minimum subclone size). If you
+            wish to recover smaller clones, you can lower this.
         edit_distance_cutoff: Edit distance cutoff. E.g. if you expect there to
             exist sequencing errors at edit distance 4 but not 5, please set this to 4.
             To be precise about how this is used: When building clonal signatures (phase 1 of
@@ -150,58 +147,9 @@ def clone_calling_algorithm(
             the intBC set for each clone de novo, we discard each intBC with an
             edit distance <= edit_distance_cutoff to some more abundant intBC already
             kept in the clone's intBC set.
-            We allow setting the cutoff for phase 2 differently with `edit_distance_cutoff_phase_2`.
-        min_cells_assigned: Coresets with less than this number of mapped cells
-            will be dropped. If you wish to recover smaller clones, you can lower
-            this, however, note that since all \intBCs are supported by at least
-            min_intbc_cellbc_count cellBCs (by default 10, and we do not recommend
-            changing this), all clones will have at least 10 mapped cellBCs.
-        min_intbc_fraction:
-            Following up on the above argument, we can also specify the
-            minimum percentage of cells in the clone containing the intBC
-            needed to include the intBC in the clone's intBC set. We set this
-            to 5% by default to recover the intBC tail too. Set this to e.g.
-            20% if you only wish to retain only high-frequency intBCs.
-        min_intbc_cellbc_count_phase_2:
-            After mapping all the cells to that clone, we can calculate the
-            *full* intBC set for each clone (which goes beyond the coreset,
-            i.e. it includes homoplastic intBCs). This argument specifies the
-            minimum number of cells in that clone containing the intBC which
-            are needed to include the intBC in that clone's final intBC set.
-            If `None` (default), this is set to `min_intbc_cellbc_count`.
-        edit_distance_cutoff_phase_2: See description of parameter edit_distance_cutoff.
-            If `None` (default) this is set equal to edit_distance_cutoff. This should work
-            well in most cases. Reasons for setting this value to something different than
-            `edit_distance_cutoff` are (i) increase retention of intBCs after clone calling;
-            note that while removing sequencing errors during the first phase (finding clonal
-            signatures) is critical (or else we might overmerge clones), when building intBC
-            sets de novo is it less critical because in the worst case, sequencing errors
-            lead to "duplicate" characters which will likely get dropped due to low frequency
-            via `min_intbc_fraction` anyway, and (ii) the user might want to curate the intBCs
-            in each clone themselves, in which case they can set edit_distance_cutoff_phase_2=0
-            to turn off this second sequencing error filter.
         recursive: If True, then we will recursively call the algorithm on each
             clone, thus resolving the subclonal structure derived by the
-            hierarchy of integrations. When using this option, we recommend
-            (and will enforce) using:
-            min_intbc_fraction <= 0.01
-        recursive_min_fraction_uniquely_mapped_cells_to_recurse: If recursive
-            is True, then this determines the min fraction of cells that have
-            to be uniquely mapped to a clone's subclones before we accept the
-            subclonal decomposition of that clone. This thus serves as a
-            stopping criteria. For example, a clone might have two resolvable
-            subclones comprising 35% and 31% of the clone's cells respectively,
-            with the remaining 34% unmapped (i.e. discarded). Hence, if this
-            argument is set to 0.7 (i.e. 70%), then we would NOT accept this
-            recursive decomposition and just retain the original clone. Instead,
-            if the subclones comprised 35% and 35% of the clone's cells, then
-            we would exactly meet the 70% threshold and accept the recursive
-            decomposition.
-        recursive_min_cells_assigned: If recursive
-            is True, a lower bound on the size of the subclones we want to find.
-            Subclones tend to be smaller than the parent clone, so it is a good
-            idea to set this lower than the original
-            min_cells_assigned.
+            hierarchy of integrations.
         verbose: If False, silence all algorithm logging output for this call.
             When `verbose=True`, algorithm-specific QC plots (e.g. showing the edit
             distance distribution between intBCs) will be plotted at the directory

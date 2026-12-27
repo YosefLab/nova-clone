@@ -439,14 +439,6 @@ def slice_benchmark(
                         logger.info(f"Running model {model_name}")
                         for metric_name in metric_names:
                             logger.info(f"Evaluating metric {metric_name}")
-                            # logger.info(f"""Evaluating regime args {regime_args_list}
-                            #     {model_name},
-                            #     {metric_name},
-                            #     {repetitions},
-                            #     {eval_function},
-                            #     {eval_function.__name__},
-                            #     {eval_function.__module__},
-                            #     """) # TODO: remove after debugging
                             metric_values = eval_function_on_all_repetitions(
                                 regime_args_list,
                                 model_name,
@@ -613,29 +605,22 @@ def slice_benchmark(
                         plt.legend()
                     else:
                         raise ValueError(f"Unknown plot type: {plot_type}")
-                # else:
-                #     # TODO: Test
-                #     plt.bar(
-                #         [
-                #             get_model_display_name(model_name)
-                #             for model_name in model_names
-                #         ],
-                #         np.array(model_perfs).reshape([-1]),
-                #         color=[
-                #             get_model_display_color(model_name)
-                #             for model_name in model_names
-                #         ],
-                #     )
-                #     plt.xticks(rotation=90)
-                #     plt.legend()
                 plots[tuple(list(context_value) + [metric_name, knob])] = plt.gcf()
                 if outdir is not None:
                     os.makedirs(outdir, exist_ok=True)
-                    plt.savefig(
+                    plot_path_stem = (
                         f"{outdir}/ctx_{context_id}_metric_name_"
-                        f"{metric_name}_knob_{knob}.pdf",
+                        f"{metric_name}_knob_{knob}"
+                    )
+                    plt.savefig(
+                        f"{plot_path_stem}.pdf",
                         bbox_inches="tight",
                         dpi=300,
                     )
+                    plot_df = sub_df[
+                        (sub_df["knob"] == knob)
+                        & (sub_df["metric_name"] == metric_name)
+                    ].sort_values(["knob_value", "model_name", "repetition"])
+                    plot_df.to_csv(f"{plot_path_stem}.csv", index=False)
                 plt.close()
     return res_df, plots

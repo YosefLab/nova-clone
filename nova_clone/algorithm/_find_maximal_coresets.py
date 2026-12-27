@@ -320,22 +320,25 @@ def test_merge_coresets():
     assert res == [{"a", "b", "c", "d", "e", "f"}]
 
 
-def duplicate_single_intbcs(maximal_coresets: List[set]) -> List[Multiset]:
+def duplicate_intbcs_of_small_coresets(
+    maximal_coresets: List[set],
+    size_of_small_coresets: int = 1,
+) -> List[Multiset]:
     """
-    Converts single-intBC coresets into multisets which repeat the intBC twice,
-    thereby giving it higher statistical support in all subsequent steps of the algorithm.
+    Converts small coresets into multisets which repeat their intBCs twice,
+    thereby giving their intBCs higher statistical support in all subsequent steps of the algorithm.
     """
     res = []
     for coreset in maximal_coresets:
-        if len(coreset) == 1:
+        if len(coreset) <= size_of_small_coresets:
             res.append(Multiset(coreset) + Multiset(coreset))
         else:
             res.append(coreset)
     return res
 
 
-def test_duplicate_single_intbcs():
-    res = duplicate_single_intbcs([set(["a"]), set(["b", "c"])])
+def test_duplicate_intbcs_of_small_coresets():
+    res = duplicate_intbcs_of_small_coresets([set(["a"]), set(["b", "c"])])
     assert(
         res == [Multiset(["a", "a"]), {"b", "c"}]
     )
@@ -344,6 +347,7 @@ def test_duplicate_single_intbcs():
 def find_maximal_coresets(
     graph: GraphType,
     min_overlap_for_merging_coresets: int = 2,
+    size_of_small_coresets: int = 1,
 ) -> FindMaximalCoresetsReturnType:
     """
     Find maximal coresets.
@@ -372,7 +376,15 @@ def find_maximal_coresets(
         coresets=coresets,
         min_overlap_for_merging_coresets=min_overlap_for_merging_coresets,
     )
-    maximal_coresets = duplicate_single_intbcs(maximal_coresets)
+
+    # For clones with a small number of intBCs (e.g. 1 or 2), with high probability their intBCs are not homoplastic.
+    # Furthermore, dropout can cause cells in those clones to end with with a single intBC, and the cellBC should still
+    # map to that clone. To do so, we just duplicate the intBCs of the small coresets, which is equivalent to giving
+    # them the same assignment power as two intBCs -- exactly what we desire.
+    maximal_coresets = duplicate_intbcs_of_small_coresets(
+        maximal_coresets,
+        size_of_small_coresets=size_of_small_coresets,
+    )
 
     total_time = time.time() - st
 
