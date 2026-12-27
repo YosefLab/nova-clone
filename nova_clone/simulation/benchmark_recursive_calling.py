@@ -166,6 +166,90 @@ def is_recoverable_clade(
     return len(inside - outside) > 0
 
 
+def test_is_recoverable_clade():
+    clones = ["superclone_0_clone_0", "superclone_0_clone_1", "superclone_0_clone_2"]
+    a, b, c = clones
+    # {a, b} is marked by x
+    barcodes = {a: {"r", "x"}, b: {"r", "x"}, c: {"r"}}
+    assert is_recoverable_clade(frozenset([a, b]), clones, barcodes)
+    assert is_recoverable_clade(frozenset(clones), clones, barcodes)
+    # no barcode distinguishes the clones
+    barcodes = {a: {"r"}, b: {"r"}, c: {"r"}}
+    assert not is_recoverable_clade(frozenset([a, b]), clones, barcodes)
+    # x was lost in b, so no barcode is in all of {a, b}
+    barcodes = {a: {"r", "x"}, b: {"r"}, c: {"r"}}
+    assert not is_recoverable_clade(frozenset([a, b]), clones, barcodes)
+    # x is also in c, so it does not mark {a, b}
+    barcodes = {a: {"r", "x"}, b: {"r", "x"}, c: {"r", "x"}}
+    assert not is_recoverable_clade(frozenset([a, b]), clones, barcodes)
+
+
+def test_benchmark_recursive_calling_recoverable_only(tmp_path):
+    """
+    Two superclones with the same tree ((A, B), C), 2 cells per clone. In superclone_0 the clade (A, B) is
+    marked by barcode x, in superclone_1 all clones have the same barcodes, so (D, E) is not recoverable.
+    The prediction recovers ((A, B), C) and leaves superclone_1 unsplit.
+    """
+    from types import SimpleNamespace
+
+    clones = {
+        "A": "superclone_0_clone_0", "B": "superclone_0_clone_1", "C": "superclone_0_clone_2",
+        "D": "superclone_1_clone_0", "E": "superclone_1_clone_1", "F": "superclone_1_clone_2",
+    }
+    clone_cells = {clone: [f"cell_{2 * i}", f"cell_{2 * i + 1}"] for i, clone in enumerate(clones.values())}
+    synthetic_data = {
+        "subtree_combinations": [
+            [clones[x] for x in leaves]
+            for leaves in ["ABC", "AB", "A", "B", "C", "DEF", "DE", "D", "E", "F"]
+        ],
+        "clone_cells_dict": clone_cells,
+        "final_cell_clone": {cell: {clone} for clone, cells in clone_cells.items() for cell in cells},
+        "each_subclone_barcodes": {
+            clones["A"]: ["r", "x"], clones["B"]: ["r", "x"], clones["C"]: ["r"],
+            clones["D"]: ["s"], clones["E"]: ["s"], clones["F"]: ["s"],
+        },
+    }
+
+    def cells_of(letters):
+        return {f"sample0_{cell}" for x in letters for cell in clone_cells[clones[x]]}
+
+    subclones = SimpleNamespace(
+        clone_call=SimpleNamespace(clone_to_cells_mapping={"clone_0": cells_of("AB"), "clone_1": cells_of("C")}),
+        recursive_clone_call={"clone_0": None, "clone_1": None},
+    )
+    model_results = {
+        "clone_calling_results": SimpleNamespace(
+            clone_to_cells_mapping={"clone_0": cells_of("ABC"), "clone_1": cells_of("DEF")}
+        ),
+        "recursive_clone_calling_results": {"clone_0": subclones, "clone_1": None},
+    }
+    synthetic_data_path = tmp_path / "synthetic_data.pickle"
+    model_results_path = tmp_path / "model_results.pickle"
+    with open(synthetic_data_path, "wb") as f:
+        pickle.dump(synthetic_data, f)
+    with open(model_results_path, "wb") as f:
+        pickle.dump(model_results, f)
+
+    def run(recoverable_only):
+        return benchmark_recursive_calling(
+            synthetic_data_path=synthetic_data_path, model_results_path=model_results_path,
+            recoverable_only=recoverable_only, verbose=False,
+        )
+
+    # Full tree: ((D, E), F) is missed, and the clade (D, E) is only in the ground truth (1 of 7 clades)
+    results = run(recoverable_only=False)
+    assert results["n_gt_triplets"] == 2
+    assert results["triplets_recall"] == 0.5
+    assert results["triplets_precision"] == 1.0
+    assert results["robinson_foulds"] == 1 / 7
+    # Recoverable clades only: (D, E) is contracted away, so the prediction is perfect
+    results = run(recoverable_only=True)
+    assert results["n_gt_triplets"] == 1
+    assert results["triplets_recall"] == 1.0
+    assert results["triplets_precision"] == 1.0
+    assert results["robinson_foulds"] == 0.0
+
+
 def get_cache_paths(
     cache_dir: str,
     regime: Dict,
