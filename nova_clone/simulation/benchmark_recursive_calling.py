@@ -144,6 +144,28 @@ def resolved_triplets(
     return triplets
 
 
+def is_recoverable_clade(
+    clade: FrozenSet[str],
+    superclone_clones: List[str],
+    clones_barcodes: Dict[str, Set[str]],
+) -> bool:
+    """
+    A ground truth clade is recoverable if some barcode is in every clone of the clade and in no other clone
+    of the superclone (otherwise no barcode distinguishes the clade, so no method can find it)
+
+    Args:
+        clade: the clade, as a set of ground truth clones
+        superclone_clones: all the ground truth clones of the clade's superclone
+        clones_barcodes: barcodes of every ground truth clone
+
+    Returns:
+        True if the clade is recoverable
+    """
+    inside = set.intersection(*(clones_barcodes[clone] for clone in clade))
+    outside = set().union(*(clones_barcodes[clone] for clone in superclone_clones if clone not in clade))
+    return len(inside - outside) > 0
+
+
 def get_cache_paths(
     cache_dir: str,
     regime: Dict,
@@ -177,12 +199,15 @@ def benchmark_recursive_calling(
     seed: int = 0,
     synthetic_data_path: str | None = None,
     model_results_path: str | None = None,
+    recoverable_only: bool = False,
     verbose: bool = True,
 ) -> Dict:
     """
     Compare the tree of the recursive clone calling to the ground truth tree of the simulation.
     Both trees have the ground truth clones as leaves: every clone is placed at a predicted node
     (map_gt_clones_to_pred_nodes), and a predicted node = all the clones placed at it or under it.
+    With recoverable_only, the ground truth tree is first contracted to its recoverable clades
+    (is_recoverable_clade), so the metrics only score the structure that the barcodes can reveal.
     Metrics (triplets only inside each ground truth superclone):
         triplets_recall: fraction of the ground truth triplets that are also in the predicted tree
         triplets_precision: fraction of the predicted triplets that are also in the ground truth tree
@@ -195,6 +220,7 @@ def benchmark_recursive_calling(
         seed: seed of the simulation
         synthetic_data_path: path to the simulation result.pickle, if None taken from the cache
         model_results_path: path to the model result.pickle, if None taken from the cache
+        recoverable_only: score against the ground truth tree contracted to its recoverable clades
         verbose: print the metrics
 
     Returns:
@@ -225,10 +251,23 @@ def benchmark_recursive_calling(
                 clones_under.add(clone)
         pred_sets.append(frozenset(clones_under))
 
-    # triplets inside each superclone (clone names are 'superclone_<i>_clone_<j>')
-    # clones that were not placed are not in the predicted tree, so their triplets count as missed
     all_clones = sorted(synthetic_data["clone_cells_dict"].keys())
     superclones = sorted({clone.split("_clone_")[0] for clone in all_clones})
+    if recoverable_only:
+        clones_barcodes = {clone: set(barcodes) for clone, barcodes in synthetic_data["each_subclone_barcodes"].items()}
+        superclone_clones = {
+            superclone: [clone for clone in all_clones if clone.split("_clone_")[0] == superclone]
+            for superclone in superclones
+        }
+        gt_sets = [
+            clade for clade in gt_sets
+            if len(clade) == 1 or is_recoverable_clade(
+                clade, superclone_clones[next(iter(clade)).split("_clone_")[0]], clones_barcodes,
+            )
+        ]
+
+    # triplets inside each superclone (clone names are 'superclone_<i>_clone_<j>')
+    # clones that were not placed are not in the predicted tree, so their triplets count as missed
     gt_triplets: Set = set()
     pred_triplets: Set = set()
     for superclone in superclones:
@@ -268,6 +307,7 @@ def benchmark_recursive_calling(
 def benchmark_default_simulations(
     cache_dir: str = "_cache",
     seeds: range = REPETITIONS,
+    recoverable_only: bool = False,
 ) -> pd.DataFrame:
     """
     Run benchmark_recursive_calling on the simulations with the default parameters
@@ -275,6 +315,7 @@ def benchmark_default_simulations(
     Args:
         cache_dir: cache directory
         seeds: seeds of the simulations
+        recoverable_only: score only the recoverable clades (see benchmark_recursive_calling)
 
     Returns:
         dataframe with the metrics, one row per seed
@@ -283,7 +324,8 @@ def benchmark_default_simulations(
     for seed in seeds:
         # run the recursive clone calling if it is not in the cache (the regular benchmark runs without recursion)
         check_missing_files(model_name="clone_calling_algorithm_recursive", regime_args=dict(DEFAULTS), seed=seed, **FIXED)
-        results = benchmark_recursive_calling(cache_dir=cache_dir, regime={**FIXED, **DEFAULTS}, seed=seed, verbose=False)
+        results = benchmark_recursive_calling(cache_dir=cache_dir, regime={**FIXED, **DEFAULTS}, seed=seed,
+                                              recoverable_only=recoverable_only, verbose=False)
         rows.append({"seed": seed, **results})
     return pd.DataFrame(rows)
 
@@ -291,6 +333,7 @@ def benchmark_default_simulations(
 def plot_tree_metrics(
     results: pd.DataFrame,
     outpath: str | None = None,
+    title: str = "Recursive calling",
 ) -> plt.Figure:
     """
     Boxplot of every metric, with a dot for every seed
@@ -298,6 +341,7 @@ def plot_tree_metrics(
     Args:
         results: output of benchmark_default_simulations
         outpath: path to save the figure, if None not saved
+        title: title of the plot
 
     Returns:
         the figure
@@ -321,7 +365,7 @@ def plot_tree_metrics(
     ax.set_ylabel("Score")
     ax.spines[["top", "right"]].set_visible(False)
     ax.legend(loc="center right", frameon=False, fontsize=10, handletextpad=0.2, bbox_to_anchor=(1, 1))
-    ax.set_title("Recursive calling")
+    ax.set_title(title)
     fig.tight_layout()
     if outpath:
         fig.savefig(outpath, bbox_inches="tight", dpi=300)
@@ -335,11 +379,15 @@ if __name__ == "__main__":
     outdir = os.path.join(OUTDIR, "recursive_calling")
     os.makedirs(outdir, exist_ok=True)
 
-    results = benchmark_default_simulations(cache_dir="_cache", seeds=REPETITIONS)
-    print(results.round(3).to_string(index=False))
-    print("\nmean +- SEM:")
-    for metric in PLOT_METRICS:
-        print(f"  {metric}: {results[metric].mean():.3f} +- {results[metric].sem():.3f}")
-    results.to_csv(os.path.join(outdir, "recursive_calling_tree_metrics.csv"), index=False)
-    fig = plot_tree_metrics(results, outpath=os.path.join(outdir, "recursive_calling_tree_metrics.pdf"))
-    fig.savefig(os.path.join(outdir, "recursive_calling_tree_metrics.png"), bbox_inches="tight", dpi=200)
+    # the default scores the full ground truth tree; "_recoverable" scores only the clades the barcodes can reveal
+    for recoverable_only, suffix, title in [(False, "", "Recursive calling"),
+                                            (True, "_recoverable", "Recoverable clades")]:
+        results = benchmark_default_simulations(cache_dir="_cache", seeds=REPETITIONS, recoverable_only=recoverable_only)
+        print(f"\n===== recoverable_only={recoverable_only}")
+        print(results.round(3).to_string(index=False))
+        print("\nmean +- SEM:")
+        for metric in PLOT_METRICS:
+            print(f"  {metric}: {results[metric].mean():.3f} +- {results[metric].sem():.3f}")
+        results.to_csv(os.path.join(outdir, f"recursive_calling_tree_metrics{suffix}.csv"), index=False)
+        fig = plot_tree_metrics(results, outpath=os.path.join(outdir, f"recursive_calling_tree_metrics{suffix}.pdf"), title=title)
+        fig.savefig(os.path.join(outdir, f"recursive_calling_tree_metrics{suffix}.png"), bbox_inches="tight", dpi=200)
