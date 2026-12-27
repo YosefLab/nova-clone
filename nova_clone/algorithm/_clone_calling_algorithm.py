@@ -242,6 +242,67 @@ def _is_empty(intbc_table_per_sample_for_clone):
     return total_numer_of_rows == 0
 
 
+def _subset_intbc_tables(
+    intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
+    rows_per_cellbc_per_sample: Dict[SampleNameType, Dict[CellBCType, np.ndarray]],
+    cellbcs_per_sample: Dict[SampleNameType, Set[CellBCType]],
+    intbcs: Set[IntBCType],
+) -> Dict[SampleNameType, IntBCTableType]:
+    """
+    Restrict each sample's intBC table to the given cellBCs and intBCs.
+
+    `rows_per_cellbc_per_sample` maps each cellBC to its row positions in its
+    sample's table (as given by `groupby("cellBC").indices`), so that only the
+    rows of the given cellBCs are visited. Row order and index are preserved.
+    """
+    res = {}
+    for sample, intbc_table in intbc_table_per_sample.items():
+        rows_per_cellbc = rows_per_cellbc_per_sample[sample]
+        rows = [rows_per_cellbc[cellbc] for cellbc in cellbcs_per_sample.get(sample, ())]
+        rows = np.sort(np.concatenate(rows)) if rows else np.array([], dtype=int)
+        intbc_table_for_cells = intbc_table.iloc[rows]
+        res[sample] = intbc_table_for_cells[intbc_table_for_cells["intBC"].isin(intbcs)]
+    return res
+
+
+def test__subset_intbc_tables():
+    intbc_table_per_sample = {
+        "s1": pd.DataFrame(
+            data=[
+                ["c1", "AAA", 10],
+                ["c2", "AAA", 20],
+                ["c1", "BBB", 30],
+                ["c3", "CCC", 40],
+                ["c1", "CCC", 50],
+            ],
+            columns=["cellBC", "intBC", "UMI_count"],
+        ),
+        "s2": pd.DataFrame(
+            data=[["c1", "AAA", 60]],
+            columns=["cellBC", "intBC", "UMI_count"],
+        ),
+    }
+    rows_per_cellbc_per_sample = {
+        sample: intbc_table.groupby("cellBC", sort=False).indices
+        for sample, intbc_table in intbc_table_per_sample.items()
+    }
+    cellbcs_per_sample = {"s1": {"c1", "c3"}}
+    intbcs = {"AAA", "CCC"}
+
+    res = _subset_intbc_tables(
+        intbc_table_per_sample, rows_per_cellbc_per_sample, cellbcs_per_sample, intbcs
+    )
+
+    for sample, intbc_table in intbc_table_per_sample.items():
+        expected = intbc_table[
+            intbc_table["intBC"].isin(intbcs)
+            & intbc_table["cellBC"].isin(cellbcs_per_sample.get(sample, set()))
+        ]
+        pd.testing.assert_frame_equal(res[sample], expected)
+    assert list(res["s1"].index) == [0, 3, 4]
+    assert res["s2"].shape[0] == 0
+
+
 def remove_empty_clones(clone_call: CloneCallType) -> CloneCallType:
     """
     Remove empty clones from the clone call.
@@ -768,6 +829,10 @@ def _clone_calling_algorithm(
     if recursive:
         recursive_clone_call = {}
         recursive_clone_call_integration_hierarchy = {}
+        rows_per_cellbc_per_sample = {
+            sample: intbc_table.groupby("cellBC", sort=False).indices
+            for sample, intbc_table in original_intbc_table_per_sample.items()
+        }
         clones = list(clone_call.clone_to_cells_mapping.keys())
         for clone in clones:
             logger.info(f"Recursively calling clones on clone: {clone} ...")
@@ -796,15 +861,12 @@ def _clone_calling_algorithm(
             # and to the intBCs in this clone (since we know they are high
             # quality intBCs at this point, i.e. they do not contain sequencing
             # errors nor homoplastic intBCs).
-            intbc_table_per_sample_for_clone = {
-                sample: intbc_table.drop(
-                    intbc_table[
-                        (~intbc_table["intBC"].isin(intbc_set_to_disconnect))
-                        | (~intbc_table["cellBC"].isin(cells_in_clone_per_sample[sample]))
-                    ].index
-                )
-                for sample, intbc_table in original_intbc_table_per_sample.items()
-            }
+            intbc_table_per_sample_for_clone = _subset_intbc_tables(
+                intbc_table_per_sample=original_intbc_table_per_sample,
+                rows_per_cellbc_per_sample=rows_per_cellbc_per_sample,
+                cellbcs_per_sample=cells_in_clone_per_sample,
+                intbcs=intbc_set_to_disconnect,
+            )
             if _is_empty(intbc_table_per_sample_for_clone):
                 logger.info(
                     "intbc_table_per_sample_for_clone empty (case #1). Not recursing on clone."
@@ -913,15 +975,12 @@ def _clone_calling_algorithm(
             # sequencing errors nor homoplastic intBCs, simplifying the
             # recursive clone call.
             intbcs_for_recursive_call = clone_intbc_set - progenitor_intbc_set
-            intbc_table_per_sample_for_clone = {
-                sample: intbc_table.drop(
-                    intbc_table[
-                        (~intbc_table["intBC"].isin(intbcs_for_recursive_call))
-                        | (~intbc_table["cellBC"].isin(cells_in_clone_per_sample[sample]))
-                    ].index
-                )
-                for sample, intbc_table in original_intbc_table_per_sample.items()
-            }
+            intbc_table_per_sample_for_clone = _subset_intbc_tables(
+                intbc_table_per_sample=original_intbc_table_per_sample,
+                rows_per_cellbc_per_sample=rows_per_cellbc_per_sample,
+                cellbcs_per_sample=cells_in_clone_per_sample,
+                intbcs=intbcs_for_recursive_call,
+            )
             recursive_clone_call__for_this_clone = _clone_calling_algorithm(
                 intbc_table_per_sample=intbc_table_per_sample_for_clone,  # This no longer contains sequencing errors not homoplastic intBCs.
                 min_intbc_umi_count=min_intbc_umi_count,  # OK (still need it to discard intra-clone background RNA)
