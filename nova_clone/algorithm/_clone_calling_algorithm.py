@@ -312,11 +312,13 @@ def clone_calling_algorithm(
     intbc_table_per_sample: Dict[str, pd.DataFrame],
     # Key parameters
     min_intbc_umi_count: int = 10,
-    custom_intbc_filtering_function: Callable[[str], bool] = lambda intbc: False,
-    min_intbc_cellbc_count: int = 10,
+    min_clone_size: int = 10,
     edit_distance_cutoff: int = 4,
+    # Optional filtering
+    custom_intbc_filtering_function: Callable[[str], bool] = lambda intbc: False,
     # Recursive step parameters
     recursive: bool = False,
+    # Logging level
     verbose: bool = True,
 ) -> CloneCallingAlgorithmReturnType:
     """
@@ -324,41 +326,38 @@ def clone_calling_algorithm(
         intbc_table_per_sample: Each value should be a pandas DataFrame with the following columns:
             "cellBC" (str), "intBC" (str), "UMI_count" (int). For example, a row might be:
             ["AAACCCAAGAGCCTGA", "ACCTCATGATATTC", 45]
-            indicating that the intBC "ACCTCATGATATTC" was observed 45 times in the cellBC "AAACCCAAGAGCCTGA".
-            There should be one intBC table per sample; the sample name acts as the key of the dictionary.
-        min_intbc_umi_count: IntBCs with less than this number of UMI_counts will be discarded by the algorithm.
-            The default value is 10, which is effective at removing sequencing errors and background RNA and
-            sequencing errors. For some datasets, such as the macsGESTALT which we analyze, we lower this
-            threshold to two UMIs, as described in the main text. More generally, we recommend to set the UMI
-            cutoff by considering a histogram of UMI counts across all (cellBC, intBC) pairs (rows in the input
-            table) and use the leftmost mode (in case the count distribution is multi-modal) or a low quantile
+            indicating that the intBC "ACCTCATGATATTC" was observed 45 times in the cellBC
+            "AAACCCAAGAGCCTGA". There should be one intBC table per sample; the sample name acts as
+            the key of the dictionary.
+        min_intbc_umi_count: IntBCs with less than this number of UMI_counts will be discarded by
+            the algorithm. The default value is 10, which is effective at removing sequencing
+            errors and background RNA and sequencing errors. For some datasets, such as the
+            macsGESTALT which we analyze, we lower this threshold to two UMIs, as described in the
+            main text. More generally, we recommend to set the UMI cutoff by considering a
+            histogram of UMI counts across all (cellBC, intBC) pairs (rows in the input table) and
+            use the leftmost mode (in case the count distribution is multi-modal) or a low quantile
             (otherwise).
-        custom_intbc_filtering_function: IntBCs for which this function gives
-            `True` will be discarded.
-        min_intbc_cellbc_count: IntBCs appearing in less than this number of
-            cellBCs will be discarded. This is also the minimum clone size: coresets
-            with less than this number of mapped cells will be dropped (in the
-            recursive step too, i.e. it is also the minimum subclone size). If you
-            wish to recover smaller clones, you can lower this.
-        edit_distance_cutoff: Edit distance cutoff. E.g. if you expect there to
-            exist sequencing errors at edit distance 4 but not 5, please set this to 4.
-            To be precise about how this is used: When building clonal signatures (phase 1 of
-            the algorithm), we identify putative sequencing errors by checking for
-            intBCs `x` frequently co-occurring with another (more frequent) intBC
-            `y` at an edit distance <= edit_distance_cutoff. If so, we remove `x`.
-            Similarly, in the second phase of the algorithm, when we reconstruct
-            the intBC set for each clone de novo, we discard each intBC with an
-            edit distance <= edit_distance_cutoff to some more abundant intBC already
-            kept in the clone's intBC set.
-        recursive: If True, then we will recursively call the algorithm on each
-            clone, thus resolving the subclonal structure derived by the
-            hierarchy of integrations.
-        verbose: If False, silence all algorithm logging output for this call.
-            When `verbose=True`, algorithm-specific QC plots (e.g. showing the edit
-            distance distribution between intBCs) will be plotted at the directory
-            `algorithm_qc_plots_dir`. These can aid in identifying issues with the
-            parameter settings of NovaClone. E.g. we will plot the
-            edit distance distribution -- our recommendation is to set the
+        min_clone_size: Size of the smallest clones you wish to recover. By default 10. If you only
+            are only interested in larger clones, raise `min_clone_size`. Lowering `min_clone_size`
+            will recover smaller clones but the statistical guarantees on NovaClone's precision
+            weaken, so make sure to look closely at the QC plots.
+        edit_distance_cutoff: Edit distance cutoff. E.g. if you expect there to exist sequencing
+            errors at edit distance 4 but not 5, please set this to 4. To be precise about how this
+            is used: When building clonal signatures (phase 1 of the algorithm), we identify
+            putative sequencing errors by checking for intBCs `x` frequently co-occurring with
+            another (more frequent) intBC `y` at an edit distance <= edit_distance_cutoff. If so,
+            we remove `x`. Similarly, in the second phase of the algorithm, when we reconstruct the
+            intBC set for each clone de novo, we discard each intBC with an edit distance <=
+            edit_distance_cutoff to some more abundant intBC already kept in the clone's intBC set.
+        custom_intbc_filtering_function: IntBCs for which this function gives `True` will be
+            discarded.
+        recursive: If True, then we will recursively call the algorithm on each clone, thus
+            resolving the subclonal structure derived by the hierarchy of integrations.
+        verbose: If `False`, silence all algorithm logging output for this call. When
+            `verbose=True`, algorithm-specific QC plots (e.g. showing the edit distance
+            distribution between intBCs) will be plotted at the directory `algorithm_qc_plots_dir`.
+            These can aid in identifying issues with the parameter settings of NovaClone. E.g. we
+            will plot the edit distance distribution -- our recommendation is to set the
             edit_distance_cutoff to exclude the left mode of the distribution.
 
     Returns:
@@ -383,7 +382,7 @@ def clone_calling_algorithm(
             intbc_table_per_sample=intbc_table_per_sample,
             min_intbc_umi_count=min_intbc_umi_count,
             custom_intbc_filtering_function=custom_intbc_filtering_function,
-            min_intbc_cellbc_count=min_intbc_cellbc_count,
+            min_clone_size=min_clone_size,
             edit_distance_cutoff=edit_distance_cutoff,
             recursive=recursive,
             algorithm_qc_plots_dir="algorithm_qc_plots_dir" if verbose else None,
@@ -577,7 +576,7 @@ def _clone_calling_algorithm(
     intbc_table_per_sample: Dict[str, pd.DataFrame],
     min_intbc_umi_count: int = 10,
     custom_intbc_filtering_function: Callable[[str], bool] = lambda intbc: False,
-    min_intbc_cellbc_count: int = 10,
+    min_clone_size: int = 10,
     edit_distance_cutoff: int = 4,
     # Phase 2 parameters
     min_intbc_fraction: float = 0.01, # Min fraction of the clone's cells containing an intBC to include it in the clone's intBC set.
@@ -595,6 +594,7 @@ def _clone_calling_algorithm(
     _validate_inputs: bool = True, # Private parameter. Recursive calls skip re-validation.
 ) -> CloneCallingAlgorithmReturnType:
     """Implementation of clone_calling_algorithm (logging handled by the public wrapper)."""
+    min_intbc_cellbc_count = min(10, min_clone_size)  # We never need more than 10 thanks to statistical phase transition, as discussed in our paper.
     if recursive:
         if min_intbc_fraction > 0.05:
             raise ValueError("When using recursive mode, we recommend (and will enforce) using: min_intbc_fraction <= 0.05. Otherwise, the subclonal intBCs will be discarded and little recursive structure will be found.")
@@ -731,7 +731,7 @@ def _clone_calling_algorithm(
         coresets=preliminary_coresets,
         coreset_co_assignment_matrix=preliminary_coreset_co_assignment_matrix,
         co_occurrence_cutoff=0.5,
-        min_cells_assigned=min_intbc_cellbc_count,
+        min_cells_assigned=min_clone_size,
     ).coresets
 
     logger.info("********************************************************************")
@@ -926,7 +926,7 @@ def _clone_calling_algorithm(
                 intbc_table_per_sample=intbc_table_per_sample_for_clone,  # This no longer contains sequencing errors not homoplastic intBCs.
                 min_intbc_umi_count=min_intbc_umi_count,  # OK (still need it to discard intra-clone background RNA)
                 custom_intbc_filtering_function=custom_intbc_filtering_function,  # Doesn't matter (OK)
-                min_intbc_cellbc_count=min_intbc_cellbc_count,  # OK
+                min_clone_size=min_clone_size,  # OK
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _min_overlap=1,  # There is no homoplasy at this point, so coresets are just connected components and a single intBC suffices to assign a cell.
                 min_intbc_cellbc_count_phase_2=min_intbc_cellbc_count_phase_2,  # OK? Can consider lowering this.
@@ -1097,7 +1097,7 @@ def test_clone_calling_algorithm_mini():
 
     clone_call = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
-        min_intbc_cellbc_count=1,
+        min_clone_size=1,
         # Collapse 1-edit neighbors of an already-kept intBC (drops FFH vs FFF).
         edit_distance_cutoff=1,
         verbose=False,
@@ -1180,7 +1180,7 @@ def test_recursive_clone_calling_algorithm_mini():
 
     clone_call_namedtuple = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
-        min_intbc_cellbc_count=1,
+        min_clone_size=1,
         edit_distance_cutoff=0,
         recursive=True,
         verbose=False,

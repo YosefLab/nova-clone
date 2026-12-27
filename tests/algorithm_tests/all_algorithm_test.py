@@ -44,7 +44,7 @@ def test_recursive_clone_call_does_not_resurrect_sequencing_errors_of_progenitor
 
     res = clone_calling_algorithm(
         intbc_table_per_sample={"sample1": intbc_table},
-        min_intbc_cellbc_count=1,
+        min_clone_size=1,
         edit_distance_cutoff=1,
         recursive=True,
         verbose=False,
@@ -100,7 +100,7 @@ def test_recursive_clone_calling_algorithm_cellbc_collision_across_samples():
             "s1": pd.DataFrame(data=s1_rows, columns=columns),
             "s2": pd.DataFrame(data=s2_rows, columns=columns),
         },
-        min_intbc_cellbc_count=1,
+        min_clone_size=1,
         edit_distance_cutoff=0,
         recursive=True,
         verbose=False,
@@ -209,7 +209,7 @@ def test_recursive_clone_call_merges_coresets_that_share_one_intbc():
         intbc_table_per_sample={"s": intbc_table},
         edit_distance_cutoff=0,
         min_intbc_umi_count=1,
-        min_intbc_cellbc_count=10,
+        min_clone_size=10,
         recursive=True,
         verbose=False,
     )
