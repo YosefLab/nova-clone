@@ -100,24 +100,6 @@ def qc_intra_clonal_kinship(
     if plot:
         plt.show()
     plt.close()
-    # for clone in overlap_quantiles:
-    #     if overlap_quantiles[clone][0.5] < 3:
-    #         print(
-    #             f"Clone {clone} has a median kinship of "
-    #             f"{overlap_quantiles[clone][0.5]} which is less than 3. "
-    #             f"This suggests low lineage tracing capacity or a clone with "
-    #             f"an incoherent set of cells. "
-    #             f"You might want to exclude this clone from further analysis."
-    #         )
-    for clone in means:
-        if means[clone] < 2:
-            print(
-                f"Clone {clone} has a mean kinship of "
-                f"{means[clone]:.2f} which is less than 2.\n"
-                f"This suggests low lineage tracing capacity or a clone with "
-                f"an incoherent set of cells.\n"
-                f"You might want to drop this clone by using nova_clone.algorithm.drop_clones ."
-            )
     return res
 
 
