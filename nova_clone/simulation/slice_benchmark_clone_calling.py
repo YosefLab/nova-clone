@@ -66,8 +66,8 @@ def slice_benchmark_clone_calling():
         ranges={
             "size_of_barcodes": [4, 8, 10, 12, 14],
             "seq_error_sub_rate": [0.0001, 0.001, 0.01, 0.05],
-            "missing_data_rate": [0.05, 0.1, 0.2, 0.3, 0.4, 0.5],
-            "multiplet_rate": [0.01, 0.05, 0.1, 0.2, 0.3, 0.4],
+            "missing_data_rate": [0.05, 0.1, 0.2, 0.3, 0.5],
+            "multiplet_rate": [0.01, 0.05, 0.1, 0.2, 0.4],
             "homoplasy_sigma": [0, 0.5, 0.7, 1, 1.5],
         },
         repetitions=range(30),

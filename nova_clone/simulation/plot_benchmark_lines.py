@@ -91,6 +91,8 @@ def get_metric(eval_results, metric_name):
     """Same extraction as evaluation.eval_function for *_cells_*, *_barcodes_* and time_* metrics."""
     if metric_name.startswith("time"):
         return eval_results["time"][metric_name]
+    if metric_name in ["clone_overmerged_clones", "clone_undermerged_clones", "clone_pairs_precision", "clone_pairs_recall"]:
+        return eval_results["clone"]["merging"][metric_name[len("clone_"):]]
     level, kind, stat = metric_name.split("_")[:3]
     key = f"results_{kind}_summary" + ("_weighted" if metric_name.endswith("weighted") else "")
     return np.mean(eval_results[level][key]["ARI_score" if stat == "ARI" else stat])
@@ -103,7 +105,7 @@ def load_results(metric_names):
     for knob, values in RANGES.items():
         for value in values:
             regime = {**DEFAULTS, knob: value}
-            for model_name in MODELS:
+            for model_name in REAL_MODELS:
                 for seed in REPETITIONS:
                     path = cache_path(model_name, regime, seed)
                     if not os.path.exists(path):
@@ -130,6 +132,10 @@ def plot_metric_lines(df, rows, title=None, outpath=None, log_y=False, models=MO
             _plot_panel(fig, ax, df[(df.metric_name == metric_name) & (df.knob == knob)], knob, log_y, models,
                         last_row=r == n_rows - 1, unit_interval=metric_name not in COUNT_METRICS)
         axes[r, 0].set_ylabel(metric_label)
+        if metric_name in COUNT_METRICS:
+            g = df[df.metric_name == metric_name].groupby(["knob", "knob_value", "model_name"])["value"]
+            top = (g.mean() + g.sem()).max()
+            axes[r, 0].set_ylim(-0.03 * top, 1.05 * top)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     # legend above the top right panel, so it does not take a column of its own.
     # it is left out of tight_layout (otherwise the columns get pushed apart), and space is reserved at the top
@@ -219,7 +225,7 @@ if __name__ == "__main__":
             title=title,
             outpath=os.path.join(outdir, f"lines_{metric}.pdf"),
             log_y=is_time,
-            models=REAL_MODELS if is_time else MODELS,
+            models=REAL_MODELS,
         )
         fig.savefig(os.path.join(outdir, f"lines_{metric}.png"), dpi=300)
         plt.close(fig)
@@ -242,7 +248,7 @@ if __name__ == "__main__":
             title=title,
             outpath=os.path.join(outdir, f"combined_{name}.pdf"),
             log_y=is_time,
-            models=REAL_MODELS if is_time else MODELS,
+            models=REAL_MODELS,
         )
         fig.savefig(os.path.join(outdir, f"combined_{name}.png"), dpi=300)
         plt.close(fig)
