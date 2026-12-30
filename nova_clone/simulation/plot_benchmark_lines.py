@@ -128,7 +128,7 @@ def plot_metric_lines(df, rows, title=None, outpath=None, log_y=False, models=MO
     for r, (metric_name, metric_label) in enumerate(rows):
         for ax, knob in zip(axes[r], RANGES):
             _plot_panel(fig, ax, df[(df.metric_name == metric_name) & (df.knob == knob)], knob, log_y, models,
-                        last_row=r == n_rows - 1)
+                        last_row=r == n_rows - 1, unit_interval=metric_name not in COUNT_METRICS)
         axes[r, 0].set_ylabel(metric_label)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     # legend above the top right panel, so it does not take a column of its own.
@@ -146,7 +146,7 @@ def plot_metric_lines(df, rows, title=None, outpath=None, log_y=False, models=MO
     return fig
 
 
-def _plot_panel(fig, ax, sub, knob, log_y, models, last_row):
+def _plot_panel(fig, ax, sub, knob, log_y, models, last_row, unit_interval=True):
         for i, (model_name, (label, color, ls)) in enumerate(models.items()):
             s = sub[sub.model_name == model_name].groupby("knob_value")["value"]
             mean, sem = s.mean(), s.sem()
@@ -170,8 +170,10 @@ def _plot_panel(fig, ax, sub, knob, log_y, models, last_row):
             ax.set_xlabel(KNOB_LABELS[knob])
         if log_y:
             ax.set_yscale("log")
-        else:
+        elif unit_interval:
             ax.set_ylim(-0.02, 1.02)
+        else:
+            ax.set_ylim(bottom=0)
         ax.spines[["top", "right"]].set_visible(False)
         ax.grid(axis="y", lw=0.4, alpha=0.4)
 
@@ -190,7 +192,13 @@ PAPER_FIGURES = {
     "subclone_barcodes_F1_weighted": ("F1 (weighted)", "Benchmarking weighted barcode F1 under simulated noise"),
     "subclone_barcodes_precision_weighted": ("Precision (weighted)", "Benchmarking weighted barcode precision under simulated noise"),
     "subclone_barcodes_recall_weighted": ("Recall (weighted)", "Benchmarking weighted barcode recall under simulated noise"),
+    # overmerging and undermerging
+    "clone_overmerged_clones": ("Overmerged clones", "Benchmarking overmerging under simulated noise"),
+    "clone_undermerged_clones": ("Undermerged clones", "Benchmarking undermerging under simulated noise"),
+    "clone_pairs_precision": ("Pair precision", "Benchmarking overmerging (cell-pair precision) under simulated noise"),
+    "clone_pairs_recall": ("Pair recall", "Benchmarking undermerging (cell-pair recall) under simulated noise"),
 }
+COUNT_METRICS = {"clone_overmerged_clones", "clone_undermerged_clones"}
 # trivial baselines take no time, so they are left out of the run time plot
 BASELINES = ["one_large_clone__2025_05_12_v2", "empty_clone_call__2025_05_12_v1"]
 REAL_MODELS = {k: v for k, v in MODELS.items() if k not in BASELINES}
@@ -223,6 +231,8 @@ if __name__ == "__main__":
         "cells": ("Benchmarking cell-to-clone assignment under simulated noise",
                   [f"subclone_cells_{s}" for s in ["accuracy", "F1", "precision", "recall"]]),
         "runtime": ("Benchmarking run time under simulated noise", ["time_model"]),
+        "merging": ("Benchmarking overmerging and undermerging under simulated noise",
+                    ["clone_overmerged_clones", "clone_undermerged_clones", "clone_pairs_precision", "clone_pairs_recall"]),
     }
     for name, (title, metrics) in COMBINED.items():
         is_time = name == "runtime"

@@ -191,7 +191,7 @@ def create_multiplets(
         else:
             if len(multiplet_cell_list) > 0:
                 multiplet_cell_list.append(cell)
-                clone_cell['_'.join(multiplet_cell_list)] = list(set([clone for cell in multiplet_cell_list for clone in clone_cell[cell]]))
+                clone_cell['_'.join(multiplet_cell_list)] = sorted(set([clone for cell in multiplet_cell_list for clone in clone_cell[cell]]))
                 full_cell_intBCs['_'.join(multiplet_cell_list)] = [bc for cell in multiplet_cell_list for bc in full_cell_intBCs[cell]]
                 clone_cell = {k: v for k, v in clone_cell.items() if k not in multiplet_cell_list}
                 full_cell_intBCs = {k: v for k, v in full_cell_intBCs.items() if k not in multiplet_cell_list}
@@ -235,7 +235,7 @@ def create_counts_table(
     """
     data = []
     for cell, sequences in final_intBCs_cells.items():
-        sequence_counts = {seq: sequences.count(seq) for seq in set(sequences)}
+        sequence_counts = {seq: sequences.count(seq) for seq in sorted(set(sequences))}
         for seq, count in sequence_counts.items():
             data.append({"cellBC": cell, "intBC": seq, "UMI_count": count})
     return pd.DataFrame(data)
@@ -332,7 +332,7 @@ def run_synthetic_data_creation(
             creating_tree.extract_tree_hierarchy_clones_barcodes(tree)
         )
         each_subclone_barcodes = each_subclone_barcodes | clone_barcodes
-        all_clones_barcodes["superclone_" + str(i)] = list(all_clone_barcodes)
+        all_clones_barcodes["superclone_" + str(i)] = sorted(all_clone_barcodes)
         clone_hierarchy_all_superclones["superclone_" + str(i)] = clone_hierarchy
         clone_barcodes_all_superclones = clone_barcodes_all_superclones | clone_barcodes
         all_subtree_combinations.extend(subtree_combinations)

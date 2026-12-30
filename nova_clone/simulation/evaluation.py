@@ -8,6 +8,8 @@ import pickle
 import time
 import nova_clone.simulation.clone_to_sequences as clone_to_sequences
 from nova_clone import clone_calling_algorithm
+from nova_clone.algorithm._clone_calling_algorithm import _clone_calling_algorithm
+from nova_clone.algorithm._logging import logging_verbosity
 from nova_clone.algorithm.cassiopeia._call_lineage_groups import call_lineage_groups
 from nova_clone.simulation import benchmarking
 from nova_clone.simulation import _caching
@@ -305,7 +307,9 @@ def eval_function(
     else:
         raise ValueError(f"Unknown clonal level name: {metric_name}")
     
-    if 'doublets' in metric_name:
+    if metric_name in ["clone_overmerged_clones", "clone_undermerged_clones", "clone_pairs_precision", "clone_pairs_recall"]:
+        metric_value = eval_results["clone"]["merging"][metric_name[len("clone_"):]]
+    elif 'doublets' in metric_name:
         if "jaccard-similarity" in metric_name:
             metric_value = eval_results[clonal_level]["doublets"]["jaccard-similarity"]
         else:

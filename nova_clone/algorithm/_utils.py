@@ -8,14 +8,12 @@ def _cell_coreset_overlaps(
     coresets: List[Coreset[IntBCType]],
 ) -> Dict[CellBCType, Dict[int, int]]:
     """
-    Overlap between each cell's intBC set and each coreset, keyed by coreset index.
+    The cellBC mapping rule.
 
-    For ordinary set coresets the overlap is |intersection|. For Multiset
-    coresets, coreset multiplicity is counted (used for single-intBC clone
-    support). Coresets with zero overlap are omitted.
-
-    Uses an inverted index from intBCs to coresets, so each cell only visits
-    the coresets that share an intBC with it.
+    For each intBC, the clonal signatures (aka coresets) it intersects and the multiplicity.
+    This is implemented efficiently using a reverse index: for each cellBC, we only need to
+    consider the signatures that share at least one intBC with the cellBC. This avoids having
+    to loop over all (cellBC, signature) pairs.
     """
     coresets_containing_intbc = defaultdict(list)
     for coreset_idx, coreset in enumerate(coresets):

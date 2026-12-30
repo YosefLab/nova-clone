@@ -349,7 +349,7 @@ def find_maximal_coresets(
     min_overlap_for_merging_coresets: int = 2,
     size_of_small_coresets: int = 1,
 ) -> FindMaximalCoresetsReturnType:
-    """
+    f"""
     Find maximal coresets.
 
     Coresets are defined as follows:
@@ -362,9 +362,12 @@ def find_maximal_coresets(
     A maximal coreset is a coreset that is not strictly contained in any larger
     coreset, using the above closure rules.
 
-    Maximal coresets with just 1 intBC are converted to a multiset with 2 intBCs
-    (the same intBC twice). This simplifies downstream logic for mapping cells to clones
-    and de-aliasing coresets.
+    The cell mapping rule established that for coresets of size at most size_of_small_coresets,
+    one shared intBC is enough for membership. This is implemented via a simple trick of doubling
+    the multiplicity of the intBCs in coresets of size <= size_of_small_coresets. For example,
+    if `size_of_small_coresets=2` then a maximal coreset ["AAA", "BBB"] is expanded to
+    ["AAA", "AAA", "BBB", "BBB"] so that a cellBC containing either "AAA" or "BBB" has intersection
+    2 with the coreset and thereby passes the 2-intBC rule.
     """
     st = time.time()
     logger.info("Going to find_maximal_coresets ...")

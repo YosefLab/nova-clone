@@ -44,7 +44,7 @@ def compute_cellbc_vs_coreset_overlap_matrix(
     """
     st = time.time()
     logger.info("Going to compute_cellbc_vs_coreset_overlap_matrix ...")
-    cellbc_vs_coreset_overlaps = _cell_coreset_overlaps(cellbc_intbc_sets, coresets)
+    cellbc_vs_coreset_overlaps = _cell_coreset_overlaps(cellbc_intbc_sets, coresets)  # The cellBC mapping rule
     total_time = time.time() - st
     res = ComputeCellBCvsCoresetOverlapMatrixReturnType(
         cellbc_vs_coreset_overlaps=cellbc_vs_coreset_overlaps,

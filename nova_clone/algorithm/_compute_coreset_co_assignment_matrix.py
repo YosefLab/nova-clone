@@ -51,7 +51,7 @@ def compute_coreset_co_assignment_matrix(
         )
     num_coresets = len(coresets)
     res = np.zeros(shape=(num_coresets, num_coresets))
-    cell_coreset_overlaps = _cell_coreset_overlaps(cellbc_intbc_sets, coresets)
+    cell_coreset_overlaps = _cell_coreset_overlaps(cellbc_intbc_sets, coresets)  # The cellBC mapping rule.
     for overlaps in tqdm(cell_coreset_overlaps.values()):
         coresets_assigned = [
             coreset_idx

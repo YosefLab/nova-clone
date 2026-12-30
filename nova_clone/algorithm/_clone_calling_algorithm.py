@@ -16,10 +16,7 @@ import pandas as pd
 import seaborn as sns
 
 from ._build_intbc_graph import build_intbc_graph
-from ._call_clones_from_coresets import (
-    call_clones_from_coresets,
-    restrict_single_intbc_clones,
-)
+from ._call_clones_from_coresets import call_clones_from_coresets
 from ._compute_coreset_co_assignment_matrix import compute_coreset_co_assignment_matrix
 from ._find_maximal_coresets import find_maximal_coresets
 from ._keep_reliable_edges import keep_reliable_edges
@@ -29,7 +26,7 @@ from ._prune_likely_sequencing_errors import prune_likely_sequencing_errors
 from ._prune_low_cellbc_count_intbcs import prune_low_cellbc_count_intbcs
 from ._prune_low_umi_count_intbcs import prune_low_umi_count_intbcs
 from ._types import *
-from ._utils import _cell_intbc_sets_from_intbc_tables
+from ._utils import _cell_coreset_overlaps, _cell_intbc_sets_from_intbc_tables
 from . import _pre_qc
 
 from ._logging import logger, logging_verbosity
@@ -303,12 +300,83 @@ def test__subset_intbc_tables():
     assert res["s2"].shape[0] == 0
 
 
+def _duplicate_top_2_intbcs_of_effectively_small_coresets(
+    coresets: List[Coreset[str]],
+    cellbc_intbc_sets: Dict[CellBCType, Set[IntBCType]],
+    effective_size_frequency_cutoff: float,  # 0.5
+) -> List[Coreset[str]]:
+    """
+    For putative clonal signatures (aka coresets) that are effectively small
+    (i.e. of size < 3), a cellBC carrying any of its top 2 intBCs should map to the
+    clone, as discussed in the paper. This deals with the border case e.g. of a
+    clone where all cells carry ["AAA", "BBB"] but there is one of more rare subclonal
+    intBCs, leading to a signature of size > 2 where most cellBCs just carry ["AAA", "BBB"].
+    The issue is that as soon as a cellBC loses "AAA" or "BBB" to dropout, it won't map to
+    the clone. We thus identify these clones with effective signature size < 3 and
+    duplicate their top 2 intBCs, so that the 2-intBC cell mapping rule passes.
+
+    The criteria for a signature having effective size < 3 is that the third most frequent
+    intBC appears in less than `effective_size_frequency_cutoff` of the mapped cellBCs
+    (via the original 2-intBC intersection rule).
+    """
+    # We first map cellBCs to coresets using the original cellBC mapping rule.
+    cellBC__to__clone_overlap = _cell_coreset_overlaps(cellbc_intbc_sets, coresets)
+    intbc_counts = [defaultdict(int) for _ in coresets]  # The intBC frequency spectrum of each signature
+    num_cells = [0] * len(coresets)
+    for cell, cell_overlaps in cellBC__to__clone_overlap.items():
+        for coreset_idx, overlap in cell_overlaps.items():
+            if overlap >= 2:
+                num_cells[coreset_idx] += 1
+                for intbc in cellbc_intbc_sets[cell]:
+                    intbc_counts[coreset_idx][intbc] += 1
+
+    # Now that we have the intBC frequency spectrum of each signature, we can find the clones
+    # with a small effective signature size and double their intBCs.
+    res = []
+    for coreset_idx, coreset in enumerate(coresets):
+        intbcs = set(coreset)
+        if len(intbcs) <= 2:
+            res.append(coreset)  # These new no doubling -- they were already doubled in find_maximal_coresets.
+            continue
+        ranked_intbcs = sorted(intbcs, key=lambda intbc: (-intbc_counts[coreset_idx][intbc], intbc))  # The frequency spectrum
+        next_intbc_frequency = intbc_counts[coreset_idx][ranked_intbcs[2]] / max(  # I.e. the third intBCs frequency
+            num_cells[coreset_idx], 1
+        )
+        if next_intbc_frequency < effective_size_frequency_cutoff:
+            res.append(Multiset(list(intbcs) + ranked_intbcs[:2]))
+        else:
+            res.append(coreset)
+    return res
+
+
+def test__duplicate_top_2_intbcs_of_effectively_small_coresets():
+    """
+    Coreset {A, B, C}: C is the most frequent intBC overall (it is homoplastic
+    and carried by many other cells), but among the 7 cells overlapping the
+    coreset in at least 2 intBCs, A and B are the most frequent, and C is in only
+    2/7 of them, so the coreset is effectively small with anchors A and B.
+    Coreset {E, F, G}: G is in 4/5 of its cells, so it is left unchanged.
+    """
+    cellbc_intbc_sets = {f"x{i}": {"A", "B"} for i in range(5)}
+    cellbc_intbc_sets.update({f"y{i}": {"A", "C"} for i in range(2)})
+    cellbc_intbc_sets.update({f"z{i}": {"C", "D"} for i in range(20)})
+    cellbc_intbc_sets.update({f"w{i}": {"E", "F", "G"} for i in range(4)})
+    cellbc_intbc_sets["v"] = {"E", "F"}
+    res = _duplicate_top_2_intbcs_of_effectively_small_coresets(
+        coresets=[{"A", "B", "C"}, Multiset(["D", "D"]), {"E", "F", "G"}],
+        cellbc_intbc_sets=cellbc_intbc_sets,
+        effective_size_frequency_cutoff=0.5,
+    )
+    assert res == [Multiset(["A", "A", "B", "B", "C"]), Multiset(["D", "D"]), {"E", "F", "G"}]
+
+
 def remove_empty_clones(clone_call: CloneCallType) -> CloneCallType:
     """
     Remove empty clones from the clone call.
 
     A clone is considered empty if it has no cells assigned to it, or if
-    its intBC set is empty.
+    its intBC set is empty. A multiplet left with a single clone becomes
+    unassigned, since it was not confidently mapped to that clone.
     """
     non_empty_clones = {
         clone
@@ -326,10 +394,12 @@ def remove_empty_clones(clone_call: CloneCallType) -> CloneCallType:
         for clone, intbcs in clone_call.clone_intbc_sets.items()
         if clone in non_empty_clones
     }
-    cell_to_clones_mapping = {
-        cellbc: {clone for clone in clones if clone in non_empty_clones}
-        for cellbc, clones in clone_call.cell_to_clones_mapping.items()
-    }
+    cell_to_clones_mapping = {}
+    for cellbc, clones in clone_call.cell_to_clones_mapping.items():
+        remaining_clones = {clone for clone in clones if clone in non_empty_clones}
+        if len(clones) > 1 and len(remaining_clones) == 1:
+            remaining_clones = set()
+        cell_to_clones_mapping[cellbc] = remaining_clones
 
     return CloneCallType(
         clone_to_cells_mapping=clone_to_cells_mapping,
@@ -364,7 +434,7 @@ def test_remove_empty_clones():
     out = remove_empty_clones(clone_call)
     assert set(out.clone_to_cells_mapping.keys()) == {"clone_0", "clone_2"}
     assert set(out.clone_intbc_sets.keys()) == {"clone_0", "clone_2"}
-    assert out.cell_to_clones_mapping["c3"] == {"clone_2"}
+    assert out.cell_to_clones_mapping["c3"] == set()
     assert out.cell_to_clones_mapping["c4"] == set()
 
 
@@ -390,18 +460,18 @@ def clone_calling_algorithm(
             indicating that the intBC "ACCTCATGATATTC" was observed 45 times in the cellBC
             "AAACCCAAGAGCCTGA". There should be one intBC table per sample; the sample name acts as
             the key of the dictionary.
-        min_intbc_umi_count: IntBCs with less than this number of UMI_counts will be discarded by
-            the algorithm. The default value is 10, which is effective at removing sequencing
-            errors and background RNA and sequencing errors. For some datasets, such as the
-            macsGESTALT which we analyze, we lower this threshold to two UMIs, as described in the
-            main text. More generally, we recommend to set the UMI cutoff by considering a
+        min_intbc_umi_count: Rows of the intBC table with less than this number of UMI_counts will
+            be discarded by the algorithm. The default value is 10, which is effective at removing
+            sequencing errors and background RNA and sequencing errors. For some datasets, such as
+            the macsGESTALT which we analyze, we lower this threshold to two UMIs, as described in
+            the paper. More generally, we recommend to set the UMI cutoff by considering a
             histogram of UMI counts across all (cellBC, intBC) pairs (rows in the input table) and
             use the leftmost mode (in case the count distribution is multi-modal) or a low quantile
             (otherwise).
         min_clone_size: Size of the smallest clones you wish to recover. By default 10. If you are
             only interested in larger clones, raise `min_clone_size`. Lowering `min_clone_size`
             will recover smaller clones but the statistical guarantees on NovaClone's precision
-            weaken, so make sure to look closely at the QC plots.
+            weaken, so make sure to look closely at the QC plots if you go this route.
         edit_distance_cutoff: Edit distance cutoff. E.g. if you expect there to exist sequencing
             errors at edit distance 4 but not 5, please set this to 4. To be precise about how this
             is used: When building clonal signatures (phase 1 of the algorithm), we identify
@@ -410,16 +480,16 @@ def clone_calling_algorithm(
             we remove `x`. Similarly, in the second phase of the algorithm, when we reconstruct the
             intBC set for each clone de novo, we discard each intBC with an edit distance <=
             edit_distance_cutoff to some more abundant intBC already kept in the clone's intBC set.
-        custom_intbc_filtering_function: IntBCs for which this function gives `True` will be
-            discarded.
+        custom_intbc_filtering_function: Optional; IntBCs for which this function gives `True` will
+            be discarded.
         recursive: If True, then we will recursively call the algorithm on each clone, thus
             resolving the subclonal structure derived by the hierarchy of integrations.
+            The recursive clone call will be in `results.recursive_clone_call`, and the tree of
+            intBC integrations of each clone in `results.recursive_clone_call_integration_hierarchy`
         verbose: If `False`, silence all algorithm logging output for this call. When
-            `verbose=True`, algorithm-specific QC plots (e.g. showing the edit distance
-            distribution between intBCs) will be plotted at the directory `algorithm_qc_plots_dir`.
-            These can aid in identifying issues with the parameter settings of NovaClone. E.g. we
-            will plot the edit distance distribution -- our recommendation is to set the
-            edit_distance_cutoff to exclude the left mode of the distribution.
+            `verbose=True`, algorithm-specific QC plots will be plotted at the directory
+            `algorithm_qc_plots_dir`. These can aid in identifying issues with the parameter
+            settings of NovaClone.
 
     Returns:
         A `results` NamedTuple of type CloneCallingAlgorithmReturnType, which contains
@@ -435,6 +505,9 @@ def clone_calling_algorithm(
             Dictionary mapping clone IDs to its set of IntBCs.
         - `results.clone_call.cell_intbc_sets (Dict[str, Set[str]])`:
             Dictionary mapping cellBCs to its set of IntBCs.
+        The recursive clone call fields are `results.recursive_clone_call` mapping each clone to
+        its recursive clone call, and `results.recursive_clone_call_integration_hierarchy`
+        containing the tree of intBC integrations for each clone.
         NOTE: the cellBCs are prefixed with the sample name in the `results` (to avoid
         cellBC collision between different samples.)
     """
@@ -632,7 +705,6 @@ def qc__before__keep_reliable_edges(
 
 
 def _clone_calling_algorithm(
-    ##### Public parameters (defaults should work well on most datasets) #####
     # Phase 1 parameters
     intbc_table_per_sample: Dict[str, pd.DataFrame],
     min_intbc_umi_count: int = 10,
@@ -640,22 +712,23 @@ def _clone_calling_algorithm(
     min_clone_size: int = 10,
     edit_distance_cutoff: int = 4,
     # Phase 2 parameters
-    min_intbc_fraction: float = 0.01, # Min fraction of the clone's cells containing an intBC to include it in the clone's intBC set.
-    min_intbc_cellbc_count_phase_2: Optional[int] = None, # If `None`, defaults to `min_intbc_cellbc_count` value
-    edit_distance_cutoff_phase_2: Optional[int] = None, # If `None`, defaults to `edit_distance_cutoff` value
+    min_intbc_fraction: float = 0.01,  # Min fraction of the clone's cells containing an intBC to include it in the clone's intBC set.
+    min_intbc_cellbc_count_phase_2: Optional[int] = None,  # If `None`, defaults to `min_intbc_cellbc_count` value
+    edit_distance_cutoff_phase_2: Optional[int] = None,  # If `None`, defaults to `edit_distance_cutoff` value
     # Recursive step parameters
     recursive: bool = False,
     recursive_min_fraction_uniquely_mapped_cells_to_recurse: float = 0.7,
     # algorithm QC plots for detecting issues with algorithm parameters
     algorithm_qc_plots_dir: Optional[str] = None,
-    ##### Private parameters #####
-    _min_overlap: int = 2, # Min overlap for merging coresets and for assigning cells to coresets.
+    ##### Private parameters, set e.g. by the recursive clone calls #####
+    _min_overlap: int = 2,  # Min overlap for merging coresets and for assigning cells to coresets.
     _size_of_small_coresets: int = 2,  # Small coresets require a "min overlap of only 1" for cell assignment, achieved through increasing the multiplicity of their intBCs.
-    _relative_frequency_cutoff: float = 0.05,
-    _validate_inputs: bool = True, # Private parameter. Recursive calls skip re-validation.
+    _effective_size_frequency_cutoff: Optional[float] = 0.5,  # If given, a coreset larger than `_size_of_small_coresets` is effectively small if its next most frequent intBC (among cells overlapping it in at least `_min_overlap` intBCs) is in fewer than this fraction of those cells; its `_size_of_small_coresets` most frequent intBCs then get multiplicity 2. Not applied in recursive calls.
+    _min_intbc_frequency_for_rescuing_stragglers: float = 0.5,  # Assign unassigned cells through the unique intBCs of each clone that are carried by at least this fraction of its confidently assigned cells. Any value above 1 (e.g. `float("inf")`) disables this. Not applied in recursive calls.
+    _flag_cells_with_foreign_intbcs: bool = True,  # Toggles doublet detection at the end of Phase 2. Treats cells carrying intBCs foreign to their clone's intBC set as multiplets. Not applied in recursive calls.
+    _validate_inputs: bool = True, # Private parameter. Sanity checks the input data. Recursive calls skip re-validation as data has already been validated.
 ) -> CloneCallingAlgorithmReturnType:
-    """Implementation of clone_calling_algorithm (logging handled by the public wrapper)."""
-    min_intbc_cellbc_count = min(10, min_clone_size)  # We never need more than 10 thanks to statistical phase transition, as discussed in our paper.
+    min_intbc_cellbc_count = min(10, min_clone_size)  # We never need more than 10 thanks to statistical phase transition, as discussed in our paper. If the user wants to find smaller clones though, we *must* lower this.
     if recursive:
         if min_intbc_fraction > 0.05:
             raise ValueError("When using recursive mode, we recommend (and will enforce) using: min_intbc_fraction <= 0.05. Otherwise, the subclonal intBCs will be discarded and little recursive structure will be found.")
@@ -682,7 +755,7 @@ def _clone_calling_algorithm(
         validate_intbc_table_per_sample(intbc_table_per_sample=intbc_table_per_sample)
     original_intbc_table_per_sample = deepcopy(
         intbc_table_per_sample
-    )  # After identifying the coresets, we will use the original intBC tables to map cells to clones, call sequencing errors and homoplastic intBCs.
+    )  # Phase 2 starts from the original intBC table.
     for sample in intbc_table_per_sample:
         if "_" in sample:
             raise ValueError("The sample names should not contain underscores.")
@@ -690,7 +763,7 @@ def _clone_calling_algorithm(
     if algorithm_qc_plots_dir is not None:
         os.makedirs(algorithm_qc_plots_dir, exist_ok=True)
 
-    # TODO: plot raw edit distance distribution.
+    # TODO: plot raw edit distance distribution? (Pre-QC plots already show this)
 
     # Filter intBCs based on min_intbc_umi_count
     qc_plots__before__prune_low_umi_count_intbcs(
@@ -736,8 +809,7 @@ def _clone_calling_algorithm(
     ).intbc_graph
 
     # Prune intBCs with small edit distance and high co-occurrence to some more
-    # frequent intBC.
-    # This gets rid of many (high-count) sequencing errors.
+    # frequent intBC. This gets rid of sequencing errors that the UMI count filter didn't.
     prune_likely_sequencing_errors_return = prune_likely_sequencing_errors(
         intbc_graph=intbc_graph,
         edit_distance_cutoff=edit_distance_cutoff,  # noqa
@@ -756,7 +828,8 @@ def _clone_calling_algorithm(
         prune_likely_sequencing_errors_return.sequencing_errors_and_originals
     )
 
-    # Keep reliable edges only
+    # Keep reliable edges only, i.e. edges which represent real co-expression of intBCs
+    # rather than spurious edges from multiplets.
     _reliable_edges_step__ratio_cutoff = 0.5
     qc__before__keep_reliable_edges(
         intbc_graph=intbc_graph,
@@ -766,10 +839,9 @@ def _clone_calling_algorithm(
     intbc_graph = keep_reliable_edges(
         intbc_graph=intbc_graph,
         ratio_cutoff=_reliable_edges_step__ratio_cutoff,
-        relative_frequency_cutoff=_relative_frequency_cutoff,
     ).intbc_graph
 
-    # Infer preliminary coresets by merging cliques
+    # Infer preliminary clonal signatures by merging cliques
     preliminary_coresets = find_maximal_coresets(
         graph=intbc_graph,
         min_overlap_for_merging_coresets=_min_overlap,
@@ -777,48 +849,58 @@ def _clone_calling_algorithm(
     ).maximal_coresets
 
     # Find aliased coresets; we first need to assign the cells to the coresets.
+    # For this, we first need to refine the cellBC mapping rule: putative signatures
+    # of effective size < 3 need to relax their mapping rule to allow an intersection
+    # of 1 with the top 2 intBCs. We use the same trick as in `find_maximal_coresets`,
+    # simply doubling the top 2 intBCs in the signatures of effective size < 2, so that
+    # we obtain a reduction to the 2-intBC intersection rule.
     logger.info("Going to compute_coreset_co_assignment_matrix ...")
     cellbc_intbc_sets = _cell_intbc_sets_from_intbc_tables(
         intbc_table_per_sample=intbc_table_per_sample,
     )
+    if _effective_size_frequency_cutoff is not None:
+        preliminary_coresets = _duplicate_top_2_intbcs_of_effectively_small_coresets(
+            coresets=preliminary_coresets,
+            cellbc_intbc_sets=cellbc_intbc_sets,
+            effective_size_frequency_cutoff=_effective_size_frequency_cutoff,
+        )
+    # Now that we have the relaxed cellBC mapping rule in place, we de-alias the coresets.
+    # Essentially, `find_maximal_coresets` used second-order information to de-alias, but
+    # now that we have larger intBC sets, we can exploit higher-order information.
     preliminary_coreset_co_assignment_matrix = compute_coreset_co_assignment_matrix(
         cellbc_intbc_sets=cellbc_intbc_sets,
         coresets=preliminary_coresets,
         min_overlap_for_assigning_cellbc=_min_overlap,
     ).coreset_co_assignment_matrix
-
-    # Prune preliminary coresets that are aliased (so we end with one per clone)
-    pruned_coresets = prune_coresets(
+    # Prune preliminary signatures that are aliased (so we end with one per clone)
+    clonal_signatures = prune_coresets(
         coresets=preliminary_coresets,
         coreset_co_assignment_matrix=preliminary_coreset_co_assignment_matrix,
         co_occurrence_cutoff=0.5,
         min_cells_assigned=min_clone_size,
     ).coresets
+    # We are done with phase 1! Now each clonal signature identifies (with high probability)
+    # one and only one clone. Furthermore, the signatures have duplicated intBCs so that the
+    # cellBC mapping rule is equivalent to just an intersection of 2.
 
     logger.info("********************************************************************")
     logger.info("***** Phase 2 of algorithm: Call clones from clonal signatures *****")
     logger.info("********************************************************************")
 
     call_clones_from_coresets_return = call_clones_from_coresets(
-        intbc_table_per_sample=original_intbc_table_per_sample,
+        intbc_table_per_sample=original_intbc_table_per_sample,  # We start from the raw data again, to completely decouple both steps
         min_intbc_umi_count=min_intbc_umi_count,
-        coresets=pruned_coresets,
+        coresets=clonal_signatures,  # Each uniquely identifies a clone in the data now
         min_intbc_counts_for_adding_intbc_to_clone_intbc_set=min_intbc_cellbc_count_phase_2,
         min_intbc_fraction_for_adding_to_clone_intbc_set=min_intbc_fraction,
         edit_distance_cutoff=edit_distance_cutoff_phase_2,
         custom_intbc_filtering_function=custom_intbc_filtering_function,
-        min_overlap_for_assigning_cellbc=_min_overlap,
+        min_overlap_for_assigning_cellbc=_min_overlap,  # (In the recursive calls this is 1 instead of 2)
+        min_intbc_frequency_for_rescuing_stragglers=_min_intbc_frequency_for_rescuing_stragglers,
+        flag_cells_with_foreign_intbcs=_flag_cells_with_foreign_intbcs,  # (Refined doublet detection)
         validate=False,
     )
     clone_call = call_clones_from_coresets_return.clone_call
-
-    # For single-intBC coresets (Multiset signature with multiplicity >= 2),
-    # keep only cells whose de-novo intBC set is exactly the signature intBC,
-    # and restrict the clone intBC set accordingly.
-    clone_call = restrict_single_intbc_clones(
-        clone_call=clone_call,
-        coresets=pruned_coresets,
-    )
 
     # Remove empty clones -- can happen in very extreme cases (low quality input data)
     # due to e.g. the intBC quality filter in step 2 rejecting even the intBCs in the
@@ -829,7 +911,7 @@ def _clone_calling_algorithm(
     if recursive:
         recursive_clone_call = {}
         recursive_clone_call_integration_hierarchy = {}
-        rows_per_cellbc_per_sample = {
+        rows_per_cellbc_per_sample = {  # We precompute this to build the intBC table for each clone quickly.
             sample: intbc_table.groupby("cellBC", sort=False).indices
             for sample, intbc_table in original_intbc_table_per_sample.items()
         }
@@ -845,14 +927,11 @@ def _clone_calling_algorithm(
                 cells_in_clone_per_sample[sample].add(cellbc)
 
             # We pop intBCs from the clone's full intBC set until the graph disconnects.
-            # The coreset alone is not enough: it may lack low-frequency subclonal
-            # intBCs (e.g. dropped by the relative frequency cutoff), which changes
-            # where the graph disconnects. Since we want to start from a connected
-            # graph, we restrict the graph to the connected component of the pruned
-            # coreset. (note: in principle this could already be disconnected based
-            # on the intBC filters, but it is rare).
+            # Since we want to start from a connected graph, we restrict the graph to the
+            # connected component of the clonal signature. (note: in principle this could
+            # already be disconnected based on the intBC filters, but it is rare).
             clone_id = int(clone[len("clone_") :])
-            pruned_coreset_for_clone = pruned_coresets[clone_id]
+            clonal_signature = clonal_signatures[clone_id]  # Kept to find the connected component later.
             clone_intbc_set = clone_call.clone_intbc_sets[clone]
             intbc_set_to_disconnect = set(clone_intbc_set)
 
@@ -925,7 +1004,7 @@ def _clone_calling_algorithm(
                     None,
                 )
                 continue
-            # Build intBC graph
+            # Build intBC graph for this clone
             intbc_graph_for_clone = build_intbc_graph(
                 intbc_table_per_sample=intbc_table_per_sample_for_clone,
             ).intbc_graph
@@ -936,7 +1015,7 @@ def _clone_calling_algorithm(
             ).intbc_graph
             intbc_graph_for_clone = _restrict_to_connected_components_of(
                 intbc_graph=intbc_graph_for_clone,
-                intbcs=pruned_coreset_for_clone,
+                intbcs=clonal_signature,
             )
             progenitor_intbc_set = set()
             all_intbcs_popped = False
@@ -988,13 +1067,15 @@ def _clone_calling_algorithm(
                 min_clone_size=min_clone_size,  # OK
                 edit_distance_cutoff=edit_distance_cutoff,  # Doesn't actually matter since there are no sequencing errors at this point
                 _min_overlap=1,  # There is no homoplasy at this point, so coresets are just connected components and a single intBC suffices to assign a cell.
-                min_intbc_cellbc_count_phase_2=min_intbc_cellbc_count_phase_2,  # OK? Can consider lowering this.
+                min_intbc_cellbc_count_phase_2=min_intbc_cellbc_count_phase_2,  # OK (And maybe one can even lower it)
                 min_intbc_fraction=min_intbc_fraction,  # OK.
                 edit_distance_cutoff_phase_2=edit_distance_cutoff_phase_2,  # Doesn't actually matter since there are no sequencing errors at this point
                 recursive=True,
                 recursive_min_fraction_uniquely_mapped_cells_to_recurse=recursive_min_fraction_uniquely_mapped_cells_to_recurse,
-                _size_of_small_coresets=0,  # Again, there is no homoplasy, so we can turns this off.
-                _relative_frequency_cutoff=_relative_frequency_cutoff,
+                _size_of_small_coresets=0,  # Again, there is no homoplasy, so we can turn this off.
+                _effective_size_frequency_cutoff=None,
+                _min_intbc_frequency_for_rescuing_stragglers=float("inf"),  # No homoplasy, so every intBC can be used to rescue stragglers.
+                _flag_cells_with_foreign_intbcs=False,  # Nothing is really foreign any more (cells are known to belong to this clone).
                 _validate_inputs=False,
                 algorithm_qc_plots_dir=None,
             )

@@ -126,18 +126,18 @@ def clone_calling_algorithm(
             indicating that the intBC "ACCTCATGATATTC" was observed 45 times in the cellBC
             "AAACCCAAGAGCCTGA". There should be one intBC table per sample; the sample name acts as
             the key of the dictionary.
-        min_intbc_umi_count: IntBCs with less than this number of UMI_counts will be discarded by
-            the algorithm. The default value is 10, which is effective at removing sequencing
-            errors and background RNA and sequencing errors. For some datasets, such as the
-            macsGESTALT which we analyze, we lower this threshold to two UMIs, as described in the
-            main text. More generally, we recommend to set the UMI cutoff by considering a
+        min_intbc_umi_count: Rows of the intBC table with less than this number of UMI_counts will
+            be discarded by the algorithm. The default value is 10, which is effective at removing
+            sequencing errors and background RNA and sequencing errors. For some datasets, such as
+            the macsGESTALT which we analyze, we lower this threshold to two UMIs, as described in
+            the paper. More generally, we recommend to set the UMI cutoff by considering a
             histogram of UMI counts across all (cellBC, intBC) pairs (rows in the input table) and
             use the leftmost mode (in case the count distribution is multi-modal) or a low quantile
             (otherwise).
         min_clone_size: Size of the smallest clones you wish to recover. By default 10. If you are
             only interested in larger clones, raise `min_clone_size`. Lowering `min_clone_size`
             will recover smaller clones but the statistical guarantees on NovaClone's precision
-            weaken, so make sure to look closely at the QC plots.
+            weaken, so make sure to look closely at the QC plots if you go this route.
         edit_distance_cutoff: Edit distance cutoff. E.g. if you expect there to exist sequencing
             errors at edit distance 4 but not 5, please set this to 4. To be precise about how this
             is used: When building clonal signatures (phase 1 of the algorithm), we identify
@@ -146,16 +146,16 @@ def clone_calling_algorithm(
             we remove `x`. Similarly, in the second phase of the algorithm, when we reconstruct the
             intBC set for each clone de novo, we discard each intBC with an edit distance <=
             edit_distance_cutoff to some more abundant intBC already kept in the clone's intBC set.
-        custom_intbc_filtering_function: IntBCs for which this function gives `True` will be
-            discarded.
+        custom_intbc_filtering_function: Optional; IntBCs for which this function gives `True` will
+            be discarded.
         recursive: If True, then we will recursively call the algorithm on each clone, thus
             resolving the subclonal structure derived by the hierarchy of integrations.
+            The recursive clone call will be in `results.recursive_clone_call`, and the tree of
+            intBC integrations of each clone in `results.recursive_clone_call_integration_hierarchy`
         verbose: If `False`, silence all algorithm logging output for this call. When
-            `verbose=True`, algorithm-specific QC plots (e.g. showing the edit distance
-            distribution between intBCs) will be plotted at the directory `algorithm_qc_plots_dir`.
-            These can aid in identifying issues with the parameter settings of NovaClone. E.g. we
-            will plot the edit distance distribution -- our recommendation is to set the
-            edit_distance_cutoff to exclude the left mode of the distribution.
+            `verbose=True`, algorithm-specific QC plots will be plotted at the directory
+            `algorithm_qc_plots_dir`. These can aid in identifying issues with the parameter
+            settings of NovaClone.
 
     Returns:
         A `results` NamedTuple of type CloneCallingAlgorithmReturnType, which contains
@@ -171,6 +171,9 @@ def clone_calling_algorithm(
             Dictionary mapping clone IDs to its set of IntBCs.
         - `results.clone_call.cell_intbc_sets (Dict[str, Set[str]])`:
             Dictionary mapping cellBCs to its set of IntBCs.
+        The recursive clone call fields are `results.recursive_clone_call` mapping each clone to
+        its recursive clone call, and `results.recursive_clone_call_integration_hierarchy`
+        containing the tree of intBC integrations for each clone.
         NOTE: the cellBCs are prefixed with the sample name in the `results` (to avoid
         cellBC collision between different samples.)
     """
