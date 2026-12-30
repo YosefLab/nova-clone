@@ -8,6 +8,7 @@ benchmarking.
 import logging
 import os
 import sys
+from contextlib import nullcontext
 from copy import deepcopy
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -74,9 +75,9 @@ def eval_function_on_all_repetitions(
     eval_function_name,
     eval_function_module,
     cache_dir,
-    num_processes,
+    pool,
 ):
-    if num_processes == 1:
+    if pool is None:
         metric_values = []
         for repetition in repetitions:
             print(f"***** Running repetition {repetition}... *****")
@@ -89,23 +90,20 @@ def eval_function_on_all_repetitions(
                 )
             )
     else:
-        # Use multiprocessing Pool to parallelize the execution
-        with multiprocessing.Pool(processes=num_processes) as pool:
-            # Pass the function and arguments to the pool's map function
-            metric_values = pool.starmap(
-                _worker,
-                [
-                    (
-                        regime_args_list,
-                        model_name,
-                        metric_name,
-                        repetition,
-                        eval_function,
-                        cache_dir,
-                    )
-                    for repetition in repetitions
-                ],
-            )
+        metric_values = pool.starmap(
+            _worker,
+            [
+                (
+                    regime_args_list,
+                    model_name,
+                    metric_name,
+                    repetition,
+                    eval_function,
+                    cache_dir,
+                )
+                for repetition in repetitions
+            ],
+        )
 
     return metric_values
 
@@ -401,7 +399,10 @@ def slice_benchmark(
         * len(model_names)
         * len(metric_names)
     )
-    with tqdm(
+    use_pool = num_processes > 1 and not just_return_regimes_and_do_not_run
+    with (
+        multiprocessing.Pool(processes=num_processes) if use_pool else nullcontext()
+    ) as pool, tqdm(
         total=total,
         disable=not use_tqdm,
         miniters=int(total / 100),
@@ -438,14 +439,6 @@ def slice_benchmark(
                         logger.info(f"Running model {model_name}")
                         for metric_name in metric_names:
                             logger.info(f"Evaluating metric {metric_name}")
-                            # logger.info(f"""Evaluating regime args {regime_args_list}
-                            #     {model_name},
-                            #     {metric_name},
-                            #     {repetitions},
-                            #     {eval_function},
-                            #     {eval_function.__name__},
-                            #     {eval_function.__module__},
-                            #     """) # TODO: remove after debugging
                             metric_values = eval_function_on_all_repetitions(
                                 regime_args_list,
                                 model_name,
@@ -455,7 +448,7 @@ def slice_benchmark(
                                 eval_function_name=eval_function.__name__,
                                 eval_function_module=eval_function.__module__,
                                 cache_dir=cache_dir,
-                                num_processes=num_processes,
+                                pool=pool,
                             )
                             results += [
                                 [context_id]
@@ -612,29 +605,22 @@ def slice_benchmark(
                         plt.legend()
                     else:
                         raise ValueError(f"Unknown plot type: {plot_type}")
-                # else:
-                #     # TODO: Test
-                #     plt.bar(
-                #         [
-                #             get_model_display_name(model_name)
-                #             for model_name in model_names
-                #         ],
-                #         np.array(model_perfs).reshape([-1]),
-                #         color=[
-                #             get_model_display_color(model_name)
-                #             for model_name in model_names
-                #         ],
-                #     )
-                #     plt.xticks(rotation=90)
-                #     plt.legend()
                 plots[tuple(list(context_value) + [metric_name, knob])] = plt.gcf()
                 if outdir is not None:
                     os.makedirs(outdir, exist_ok=True)
-                    plt.savefig(
+                    plot_path_stem = (
                         f"{outdir}/ctx_{context_id}_metric_name_"
-                        f"{metric_name}_knob_{knob}.pdf",
+                        f"{metric_name}_knob_{knob}"
+                    )
+                    plt.savefig(
+                        f"{plot_path_stem}.pdf",
                         bbox_inches="tight",
                         dpi=300,
                     )
+                    plot_df = sub_df[
+                        (sub_df["knob"] == knob)
+                        & (sub_df["metric_name"] == metric_name)
+                    ].sort_values(["knob_value", "model_name", "repetition"])
+                    plot_df.to_csv(f"{plot_path_stem}.csv", index=False)
                 plt.close()
     return res_df, plots

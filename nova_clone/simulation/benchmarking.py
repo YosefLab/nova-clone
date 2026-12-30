@@ -998,8 +998,10 @@ def compare_superclone_barcodes(
         jaccard similarity between all matching clones
     """
     if clones_type == 'clone':
-        clone_barcodes_input = {re.sub(r"_clone_\d+", "",k):v for k,v in clone_barcodes_input.items()}
-        clone_barcodes_input = {re.sub("super", "",k):v for k,v in clone_barcodes_input.items()}
+        superclone_barcodes_input = defaultdict(set)
+        for k, v in clone_barcodes_input.items():
+            superclone_barcodes_input[re.sub("super", "", re.sub(r"_clone_\d+", "", k))].update(v)
+        clone_barcodes_input = dict(superclone_barcodes_input)
         clone_to_cells_dict = edit_clone_to_cells_dict(clone_to_cells_dict)
     if clones_type == 'subclone':
         clone_barcodes_input = add_combined_subtree_sets(clone_barcodes_input, subtree_combinations)
@@ -1087,6 +1089,39 @@ def test_compare_superclone_barcodes():
         clone_to_cells_dict=clone_to_cells_dict,
     )   
     assert output == expected_output, f"Expected {expected_output}, but got {output}"
+
+
+def test_compare_superclone_barcodes_uses_union_of_subclone_barcodes():
+    clone_barcodes_input = {
+        'superclone_0_clone_0': ['bc_1', 'bc_2'],
+        'superclone_0_clone_1': ['bc_1', 'bc_2', 'bc_3'],
+        'superclone_0_clone_2': ['bc_1', 'bc_2', 'bc_4'],
+        'superclone_1_clone_0': ['bc_5', 'bc_6'],
+    }
+    clone_barcodes_output = {
+        'clone_a': ['bc_1', 'bc_2', 'bc_3', 'bc_4'],
+        'clone_b': ['bc_5', 'bc_6'],
+    }
+    matching_clones = {'clone_a': 'clone_0', 'clone_b': 'clone_1'}
+    clone_to_cells_dict = {
+        'superclone_0_clone_0': ['cell_1'],
+        'superclone_0_clone_1': ['cell_2'],
+        'superclone_0_clone_2': ['cell_3'],
+        'superclone_1_clone_0': ['cell_4'],
+    }
+    output = compare_superclone_barcodes(
+        clone_barcodes_input=clone_barcodes_input,
+        clone_barcodes_output=clone_barcodes_output,
+        matching_clones=matching_clones,
+        subtree_combinations=[],
+        clone_to_cells_dict=clone_to_cells_dict,
+    )
+    for clone_output, clone_input in matching_clones.items():
+        values = output["similarity_matrices_between_clones"][clone_output][clone_input]
+        assert values["precision"] == 1.0 and values["recall"] == 1.0, values
+        values_weighted = output["similarity_matrices_between_clones_weighted"][clone_output][clone_input]
+        assert values_weighted["precision"] == 1.0 and values_weighted["recall"] == 1.0, values_weighted
+
 
 def subclonal_cells_recovery_rate(
         output_cells_to_clones: Dict[CloneType, List[CellBCType]],
@@ -1183,6 +1218,93 @@ def results_summary_weighted(
 
 
 
+def merging_metrics(
+    cell_clone_dict_input: Dict[CellBCType, List[CloneType]],
+    cells_clone_dict_output: Dict[CellBCType, List[CloneType]],
+    min_fraction: float = 0.1,
+) -> Dict[str, float]:
+    """
+    Measure overmerging and undermerging of clones.
+
+    Only cells that are singlets in the ground truth (at the superclone level)
+    and uniquely assigned by the method are considered, so that unassigned
+    cells and called multiplets do not count as merging errors.
+
+    Returns:
+        overmerged_clones: number of called clones in which at least two true
+            clones each make up at least `min_fraction` of the called clone's cells.
+        undermerged_clones: number of true clones with at least two called
+            clones each holding at least `min_fraction` of the true clone's cells.
+        pairs_precision: among pairs of cells placed in the same clone by the
+            method, the fraction that are in the same true clone (lowered only
+            by overmerging). 1 if the method places no two cells together.
+        pairs_recall: among pairs of cells in the same true clone, the fraction
+            placed in the same clone by the method (lowered only by
+            undermerging). 1 if no two cells share a true clone.
+    """
+    truth = {cell: set(clones) for cell, clones in edit_input(cell_clone_dict_input).items()}
+    pred = {cell: set(clones) for cell, clones in edit_output(cells_clone_dict_output).items()}
+    counts = defaultdict(lambda: defaultdict(int))  # called clone -> true clone -> number of cells
+    for cell, true_clones in truth.items():
+        pred_clones = pred.get(cell, set())
+        if len(true_clones) == 1 and len(pred_clones) == 1:
+            counts[next(iter(pred_clones))][next(iter(true_clones))] += 1
+    true_clone_sizes = defaultdict(int)
+    for true_clone_counts in counts.values():
+        for true_clone, n in true_clone_counts.items():
+            true_clone_sizes[true_clone] += n
+
+    overmerged_clones = 0
+    for true_clone_counts in counts.values():
+        size = sum(true_clone_counts.values())
+        if sum(n >= min_fraction * size for n in true_clone_counts.values()) >= 2:
+            overmerged_clones += 1
+    undermerged_clones = 0
+    for true_clone, size in true_clone_sizes.items():
+        if sum(true_clone_counts.get(true_clone, 0) >= min_fraction * size for true_clone_counts in counts.values()) >= 2:
+            undermerged_clones += 1
+
+    def pairs(n):
+        return n * (n - 1) / 2
+
+    same_pairs = sum(pairs(n) for true_clone_counts in counts.values() for n in true_clone_counts.values())
+    pred_pairs = sum(pairs(sum(true_clone_counts.values())) for true_clone_counts in counts.values())
+    true_pairs = sum(pairs(n) for n in true_clone_sizes.values())
+    return {
+        "overmerged_clones": overmerged_clones,
+        "undermerged_clones": undermerged_clones,
+        "pairs_precision": same_pairs / pred_pairs if pred_pairs > 0 else 1.0,
+        "pairs_recall": same_pairs / true_pairs if true_pairs > 0 else 1.0,
+    }
+
+
+def test_merging_metrics():
+    """
+    Called clone_0 merges true clones 0 (10 cells) and 1 (5 cells). True clone 2
+    (20 cells) is split 16/4 over called clones 1 and 2. True clone 3 is split
+    19/1, which is below 10%, so it is not undermerged. Doublets, unassigned
+    cells and called multiplets are ignored.
+    """
+    truth, pred = {}, {}
+    for i in range(10):
+        truth[f"a{i}"], pred[f"sample0_a{i}"] = ["superclone_0_clone_0"], ["clone_0"]
+    for i in range(5):
+        truth[f"b{i}"], pred[f"sample0_b{i}"] = ["superclone_1_clone_3"], ["clone_0"]
+    for i in range(20):
+        truth[f"c{i}"], pred[f"sample0_c{i}"] = ["superclone_2_clone_0"], ["clone_1" if i < 16 else "clone_2"]
+    for i in range(20):
+        truth[f"d{i}"], pred[f"sample0_d{i}"] = ["superclone_3_clone_1"], ["clone_3" if i < 19 else "clone_4"]
+    truth["a_d"], pred["sample0_a_d"] = ["superclone_0_clone_0", "superclone_3_clone_1"], ["clone_1"]
+    truth["u"], pred["sample0_u"] = ["superclone_0_clone_0"], []
+    truth["m"], pred["sample0_m"] = ["superclone_0_clone_0"], ["clone_0", "clone_3"]
+    res = merging_metrics(truth, pred)
+    assert res["overmerged_clones"] == 1
+    assert res["undermerged_clones"] == 1
+    same = 45 + 10 + 120 + 6 + 171
+    assert abs(res["pairs_precision"] - same / (105 + 120 + 6 + 171)) < 1e-12
+    assert abs(res["pairs_recall"] - same / (45 + 10 + 190 + 190)) < 1e-12
+
+
 def evaluation_results(
     cell_clone_dict_input,
     cells_clone_dict_output,
@@ -1228,4 +1350,5 @@ def evaluation_results(
                                         "results_barcodes_summary_weighted": results_barcodes_clones_weighted,
                                         "subclonal_cells_recovery_rate": subclonal_recovery,
                                         }
+    results_evaluation["clone"]["merging"] = merging_metrics(cell_clone_dict_input, cells_clone_dict_output)
     return results_evaluation

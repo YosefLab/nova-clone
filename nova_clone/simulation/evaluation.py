@@ -8,6 +8,8 @@ import pickle
 import time
 import nova_clone.simulation.clone_to_sequences as clone_to_sequences
 from nova_clone import clone_calling_algorithm
+from nova_clone.algorithm._clone_calling_algorithm import _clone_calling_algorithm
+from nova_clone.algorithm._logging import logging_verbosity
 from nova_clone.algorithm.cassiopeia._call_lineage_groups import call_lineage_groups
 from nova_clone.simulation import benchmarking
 from nova_clone.simulation import _caching
@@ -75,7 +77,6 @@ def run_model_for_eval(
             {"sample0": synthetic_data["counts_missing_data"]},
             recursive=False,
             edit_distance_cutoff=2, ### 2 instead of default 4 because of simulation with 4 bases long barcodes.
-            recover_single_intbc_clones=True,
             verbose=False
         )
         recursive_clone_calling_results = None
@@ -86,7 +87,6 @@ def run_model_for_eval(
             {"sample0": synthetic_data["counts_missing_data"]},
             recursive=True,
             edit_distance_cutoff=2,
-            recover_single_intbc_clones=True,
             verbose=False
         )
         recursive_clone_calling_results = clone_calling_results.recursive_clone_call
@@ -123,7 +123,7 @@ def run_model_for_eval(
             input_df=synthetic_data["counts_missing_data"],
             umi_threshold=10, #min_intbc_umi_count
             min_ibtbc_per_clone=1, #_preliminary_coreset_building_step__min_coreset_size
-            min_cells_per_clone=10, #min_cells_assigned
+            min_cells_per_clone=10, #min_intbc_cellbc_count (also the min clone size)
             min_cells_with_intBC=10, #min_intbc_cellbc_count=10
             # Jaccard-specific (no NovaClone counterpart), tuned at the default regime (homoplasy sigma 0.5) with
             # tune_jaccard.py (jobs/tune_at_sigma.py 0.5). Tuned at sigma 0 it was single linkage, before that
@@ -143,8 +143,8 @@ def run_model_for_eval(
         clone_calling_results = clone_calling_pearson_hdbscan_by_intBC(
             df=synthetic_data["counts_missing_data"],
             min_UMIs=10,  # min_intbc_umi_count
-            min_ibtbc_per_clone=2, #_preliminary_coreset_building_step__min_coreset_size
-            min_cell_cluster_size=10, #min_cells_assigned
+            min_ibtbc_per_clone=2,
+            min_cell_cluster_size=10, #min_intbc_cellbc_count (also the min clone size)
             min_cells_with_intBC=10, #min_intbc_cellbc_count=10
             # HDBSCAN-specific (no NovaClone counterpart), tuned at the default regime with tune_hdbscan.py
             # (was 30, tuned for the previous simulations with 15 barcodes per generation)
@@ -307,7 +307,9 @@ def eval_function(
     else:
         raise ValueError(f"Unknown clonal level name: {metric_name}")
     
-    if 'doublets' in metric_name:
+    if metric_name in ["clone_overmerged_clones", "clone_undermerged_clones", "clone_pairs_precision", "clone_pairs_recall"]:
+        metric_value = eval_results["clone"]["merging"][metric_name[len("clone_"):]]
+    elif 'doublets' in metric_name:
         if "jaccard-similarity" in metric_name:
             metric_value = eval_results[clonal_level]["doublets"]["jaccard-similarity"]
         else:

@@ -3,23 +3,35 @@ from typing import Set
 from ._types import *
 
 
-def _cell_coreset_overlap(
-    cell_intbc_set: Set[IntBCType],
-    coreset: Coreset[IntBCType],
-) -> int:
+def _cell_coreset_overlaps(
+    cellbc_intbc_sets: Dict[CellBCType, Set[IntBCType]],
+    coresets: List[Coreset[IntBCType]],
+) -> Dict[CellBCType, Dict[int, int]]:
     """
-    Overlap between a cell's intBC set and a coreset.
+    The cellBC mapping rule.
 
-    For ordinary set coresets this is |intersection|.
-    For Multiset coresets, coreset multiplicity is counted (used for
-    single-intBC clone support).
+    For each intBC, the clonal signatures (aka coresets) it intersects and the multiplicity.
+    This is implemented efficiently using a reverse index: for each cellBC, we only need to
+    consider the signatures that share at least one intBC with the cellBC. This avoids having
+    to loop over all (cellBC, signature) pairs.
     """
-    if isinstance(coreset, (set, frozenset)):
-        return len(cell_intbc_set.intersection(coreset))
-    # Multiset (and similar): sum multiplicities of coreset elements present in the cell.
-    return sum(
-        count for intbc, count in coreset.items() if intbc in cell_intbc_set
-    )
+    coresets_containing_intbc = defaultdict(list)
+    for coreset_idx, coreset in enumerate(coresets):
+        if isinstance(coreset, (set, frozenset)):
+            intbc_multiplicities = ((intbc, 1) for intbc in coreset)
+        else:
+            intbc_multiplicities = coreset.items()
+        for intbc, multiplicity in intbc_multiplicities:
+            coresets_containing_intbc[intbc].append((coreset_idx, multiplicity))
+
+    res = {}
+    for cell, cell_intbc_set in cellbc_intbc_sets.items():
+        overlaps = defaultdict(int)
+        for intbc in cell_intbc_set:
+            for coreset_idx, multiplicity in coresets_containing_intbc.get(intbc, ()):
+                overlaps[coreset_idx] += multiplicity
+        res[cell] = dict(overlaps)
+    return res
 
 
 def _cell_intbc_sets_with_counts__for_intbc_table(
@@ -101,3 +113,31 @@ def test__cell_intbc_sets_from_intbc_tables():
         "sample2_cellBC_1": {"DDD", "EEE"},
         "sample2_cellBC_3": {"FFF"},
     }
+
+
+def test__cell_coreset_overlaps_matches_brute_force():
+    import random
+
+    from multiset import Multiset
+
+    rng = random.Random(0)
+    intbcs = [f"intBC_{i}" for i in range(30)]
+    coresets = []
+    for _ in range(40):
+        coreset = set(rng.sample(intbcs, rng.randint(1, 5)))
+        if len(coreset) <= 2:
+            coreset = Multiset(coreset) + Multiset(coreset)
+        coresets.append(coreset)
+    cellbc_intbc_sets = {
+        f"cell_{i}": set(rng.sample(intbcs, rng.randint(0, 6))) for i in range(200)
+    }
+
+    res = _cell_coreset_overlaps(cellbc_intbc_sets, coresets)
+
+    for cell, cell_intbc_set in cellbc_intbc_sets.items():
+        expected = {}
+        for coreset_idx, coreset in enumerate(coresets):
+            overlap = sum(1 for intbc in coreset if intbc in cell_intbc_set)
+            if overlap > 0:
+                expected[coreset_idx] = overlap
+        assert res[cell] == expected

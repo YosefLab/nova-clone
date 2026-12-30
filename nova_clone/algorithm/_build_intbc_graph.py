@@ -31,7 +31,7 @@ def build_intbc_graph(
     intbc_table_per_sample: Dict[SampleNameType, IntBCTableType],
 ) -> BuildIntBCGraphReturnType:
     """
-    Build the intBC graph from a list of intBC tables.
+    Build the intBC graph from the intBC tables.
 
     Args:
         intbc_table_per_sample: intBC table per sample.

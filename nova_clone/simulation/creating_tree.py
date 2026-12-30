@@ -26,7 +26,7 @@ def create_barcode_library(
         unique_barcodes: Set[str] = set()
         while len(unique_barcodes) < library_size:
             unique_barcodes.add("".join(random.choices("ATCG", k=size_of_barcodes)))
-    unique_barcodes = list(unique_barcodes)
+        unique_barcodes = sorted(unique_barcodes)
     if homoplasy_sigma == 0:
         barcode_library = unique_barcodes
     else:

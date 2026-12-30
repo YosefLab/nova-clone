@@ -29,8 +29,8 @@ class PruneCoresetsReturnType(NamedTuple):
 def prune_coresets(
     coresets: List[Coreset[IntBCType]],
     coreset_co_assignment_matrix: np.array,
-    co_occurrence_cutoff: float,
-    min_cells_assigned: int,
+    co_occurrence_cutoff: float,  # Set to 0.5 in NovaClone, but flexible for use in testing
+    min_cells_assigned: int,  # The min_clone_size filter, i.e. smallest size of clones that the user cares about finding.
 ) -> List[Coreset[IntBCType]]:
     """
     Prune coresets.

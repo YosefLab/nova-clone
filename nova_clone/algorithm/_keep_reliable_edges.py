@@ -63,6 +63,7 @@ def keep_reliable_edges(
         x: {y: z for (y, z) in d.items()} for (x, d) in pruned_edge_counts.items()
     }
     pruned_intbc_counts = {x: y for (x, y) in intbc_counts.items()}  # Same as original.
+
     pruned_graph = (pruned_edge_counts, pruned_intbc_counts)
     total_time = time.time() - st
     res = KeepReliableEdgesReturnType(
