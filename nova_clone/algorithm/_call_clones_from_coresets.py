@@ -41,7 +41,6 @@ def call_clones_from_coresets(
     custom_intbc_filtering_function: str,
     min_overlap_for_assigning_cellbc: int = 1,  # (2 in the first call, 1 in the recursive call)
     min_intbc_frequency_for_rescuing_stragglers: float = 0.5,
-    flag_cells_with_foreign_intbcs: bool = False,
     validate: bool = True,
 ) -> CallClonesFromCoresetsReturnType:
     """
@@ -51,7 +50,7 @@ def call_clones_from_coresets(
     the process.
     Then finds the full intBC set of each clone de-novo, by traversing the intBCs
     from each clone from highest to lowest frequency, identifying sequencing errors in the process.
-    Finally we recover stragglers and perform refined multiplet detection.
+    Finally we recover stragglers.
     """
     st = time.time()
 
@@ -176,28 +175,6 @@ def call_clones_from_coresets(
             clone_mapping[cell] = {clone_idx}
             clone_to_cells_mapping[clone_idx].add(cell)
 
-    # Refined multiplet detection: a cell carrying intBCs foreign to its clone is a multiplet.
-    if flag_cells_with_foreign_intbcs:
-        for clone_idx in range(num_clones):
-            clone_intbc_set = clone_intbc_sets[clone_idx]
-            for cell in sorted(clone_to_cells_mapping[clone_idx]):
-                foreign_intbcs = {
-                    intbc
-                    for intbc in cell_intbc_sets[cell] - clone_intbc_set
-                    if not custom_intbc_filtering_function(intbc)
-                    and all(
-                        editdistance.eval(intbc, clone_intbc) > edit_distance_cutoff
-                        for clone_intbc in clone_intbc_set
-                    )
-                }
-                if len(foreign_intbcs) == 0:  # No foreign intBCs
-                    continue
-                other_clones = set().union(
-                    *(clones_with_intbc.get(intbc, set()) for intbc in foreign_intbcs)
-                )
-                clone_to_cells_mapping[clone_idx].discard(cell)
-                clone_mapping[cell] = ({clone_idx} | other_clones) if other_clones else set()  # NB: A multiplet against undetected clones is left unmapped, otherwise we would need to do something awkward like create a fake "clone_undetected" label which is hacky. I also don't want to bloat the clone call object with metadata, so this is a sensible choice.
-
     # At this point, we have our clone intBC sets! It's time to compute the
     # cell intBC sets (simply by intersection)
     observed_cell_intbc_sets = cell_intbc_sets
@@ -274,54 +251,14 @@ def test_call_clones_from_coresets():
     assert cc.cell_intbc_sets[c2] == {"C"}
 
 
-def test_call_clones_from_coresets_flags_cells_with_foreign_intbcs():
-    """
-    Clone 0 has intBCs AAAA and CCCC, clone 1 has GGGG and TTTT. Cell x carries
-    one intBC of clone 1 (a multiplet with clone 1), cell y carries an intBC of
-    no clone (a multiplet with an uncalled clone), cell z carries a sequencing
-    error of CCCC, and cell w carries an intBC discarded by the custom filter.
-    """
-    rows = [[f"a{i}", intbc, 5] for i in range(10) for intbc in ["AAAA", "CCCC"]]
-    rows += [[f"g{i}", intbc, 5] for i in range(10) for intbc in ["GGGG", "TTTT"]]
-    rows += [["x", "AAAA", 5], ["x", "CCCC", 5], ["x", "GGGG", 5]]
-    rows += [["y", "AAAA", 5], ["y", "CCCC", 5], ["y", "ACGT", 5]]
-    rows += [["z", "AAAA", 5], ["z", "CCCC", 5], ["z", "CCCA", 5]]
-    rows += [["w", "AAAA", 5], ["w", "CCCC", 5], ["w", "NNNN", 5]]
-    intbc_table = pd.DataFrame(rows, columns=["cellBC", "intBC", "UMI_count"])
-
-    for flag in [False, True]:
-        cc = call_clones_from_coresets(
-            intbc_table_per_sample={"s0": intbc_table},
-            min_intbc_umi_count=1,
-            coresets=[{"AAAA", "CCCC"}, {"GGGG", "TTTT"}],
-            min_intbc_counts_for_adding_intbc_to_clone_intbc_set=5,
-            min_intbc_fraction_for_adding_to_clone_intbc_set=0.0,
-            edit_distance_cutoff=1,
-            custom_intbc_filtering_function=lambda intbc: "N" in intbc,
-            min_overlap_for_assigning_cellbc=2,
-            flag_cells_with_foreign_intbcs=flag,
-        ).clone_call
-        assert cc.clone_intbc_sets == {"clone_0": {"AAAA", "CCCC"}, "clone_1": {"GGGG", "TTTT"}}
-        assert cc.cell_to_clones_mapping["s0_z"] == {"clone_0"}
-        assert cc.cell_to_clones_mapping["s0_w"] == {"clone_0"}
-        if flag:
-            assert cc.cell_to_clones_mapping["s0_x"] == {"clone_0", "clone_1"}
-            assert cc.cell_to_clones_mapping["s0_y"] == set()
-            assert cc.clone_to_cells_mapping["clone_0"] == {f"s0_a{i}" for i in range(10)} | {"s0_z", "s0_w"}
-            assert cc.cell_intbc_sets["s0_x"] == set()
-        else:
-            assert cc.cell_to_clones_mapping["s0_x"] == {"clone_0"}
-            assert cc.cell_to_clones_mapping["s0_y"] == {"clone_0"}
-
-
 def test_call_clones_from_coresets_rescues_stragglers():
     """
     Clone 0 has intBCs AAAA, CCCC, GGGG (GGGG in 40% of its cells) and clone 1
     has TTTT, ACGT. With a min overlap of 2, cells observing a single intBC are
     not assigned. Cell s1 (AAAA) is rescued into clone 0, s3 (AAAA and TTTT, two
-    clones) is not, and s4 (AAAA plus a foreign intBC) is rescued only without
-    foreign intBC flagging. s2 (GGGG) is rescued only without the frequency
-    cutoff. A cutoff above 1 disables the rescue.
+    clones) is not, and s4 (AAAA plus an intBC of no clone) is rescued. s2
+    (GGGG) is rescued only without the frequency cutoff. A cutoff above 1
+    disables the rescue.
     """
     rows = [[f"a{i}", intbc, 5] for i in range(10) for intbc in ["AAAA", "CCCC"]]
     rows += [[f"a{i}", "GGGG", 5] for i in range(4)]
@@ -330,7 +267,7 @@ def test_call_clones_from_coresets_rescues_stragglers():
     rows += [["s4", "AAAA", 5], ["s4", "TGCA", 5]]
     intbc_table = pd.DataFrame(rows, columns=["cellBC", "intBC", "UMI_count"])
 
-    for flag, frequency in [(False, float("inf")), (False, 1.01), (False, 0.5), (True, 0.5), (True, 0.0)]:
+    for frequency in [float("inf"), 1.01, 0.5, 0.0]:
         rescue = frequency <= 1
         cc = call_clones_from_coresets(
             intbc_table_per_sample={"s0": intbc_table},
@@ -342,13 +279,12 @@ def test_call_clones_from_coresets_rescues_stragglers():
             custom_intbc_filtering_function=lambda intbc: False,
             min_overlap_for_assigning_cellbc=2,
             min_intbc_frequency_for_rescuing_stragglers=frequency,
-            flag_cells_with_foreign_intbcs=flag,
         ).clone_call
         assert cc.clone_intbc_sets == {"clone_0": {"AAAA", "CCCC", "GGGG"}, "clone_1": {"TTTT", "ACGT"}}
         assert cc.cell_to_clones_mapping["s0_s1"] == ({"clone_0"} if rescue else set())
         assert cc.cell_to_clones_mapping["s0_s2"] == ({"clone_0"} if rescue and frequency == 0.0 else set())
         assert cc.cell_to_clones_mapping["s0_s3"] == set()
-        assert cc.cell_to_clones_mapping["s0_s4"] == ({"clone_0"} if rescue and not flag else set())
+        assert cc.cell_to_clones_mapping["s0_s4"] == ({"clone_0"} if rescue else set())
         if rescue:
             assert "s0_s1" in cc.clone_to_cells_mapping["clone_0"]
             assert cc.cell_intbc_sets["s0_s1"] == {"AAAA"}

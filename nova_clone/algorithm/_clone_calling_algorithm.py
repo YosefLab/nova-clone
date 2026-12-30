@@ -725,7 +725,6 @@ def _clone_calling_algorithm(
     _size_of_small_coresets: int = 2,  # Small coresets require a "min overlap of only 1" for cell assignment, achieved through increasing the multiplicity of their intBCs.
     _effective_size_frequency_cutoff: Optional[float] = 0.5,  # If given, a coreset larger than `_size_of_small_coresets` is effectively small if its next most frequent intBC (among cells overlapping it in at least `_min_overlap` intBCs) is in fewer than this fraction of those cells; its `_size_of_small_coresets` most frequent intBCs then get multiplicity 2. Not applied in recursive calls.
     _min_intbc_frequency_for_rescuing_stragglers: float = 0.5,  # Assign unassigned cells through the unique intBCs of each clone that are carried by at least this fraction of its confidently assigned cells. Any value above 1 (e.g. `float("inf")`) disables this. Not applied in recursive calls.
-    _flag_cells_with_foreign_intbcs: bool = True,  # Toggles doublet detection at the end of Phase 2. Treats cells carrying intBCs foreign to their clone's intBC set as multiplets. Not applied in recursive calls.
     _validate_inputs: bool = True, # Private parameter. Sanity checks the input data. Recursive calls skip re-validation as data has already been validated.
 ) -> CloneCallingAlgorithmReturnType:
     min_intbc_cellbc_count = min(10, min_clone_size)  # We never need more than 10 thanks to statistical phase transition, as discussed in our paper. If the user wants to find smaller clones though, we *must* lower this.
@@ -897,7 +896,6 @@ def _clone_calling_algorithm(
         custom_intbc_filtering_function=custom_intbc_filtering_function,
         min_overlap_for_assigning_cellbc=_min_overlap,  # (In the recursive calls this is 1 instead of 2)
         min_intbc_frequency_for_rescuing_stragglers=_min_intbc_frequency_for_rescuing_stragglers,
-        flag_cells_with_foreign_intbcs=_flag_cells_with_foreign_intbcs,  # (Refined doublet detection)
         validate=False,
     )
     clone_call = call_clones_from_coresets_return.clone_call
@@ -1075,7 +1073,6 @@ def _clone_calling_algorithm(
                 _size_of_small_coresets=0,  # Again, there is no homoplasy, so we can turn this off.
                 _effective_size_frequency_cutoff=None,
                 _min_intbc_frequency_for_rescuing_stragglers=float("inf"),  # No homoplasy, so every intBC can be used to rescue stragglers.
-                _flag_cells_with_foreign_intbcs=False,  # Nothing is really foreign any more (cells are known to belong to this clone).
                 _validate_inputs=False,
                 algorithm_qc_plots_dir=None,
             )
